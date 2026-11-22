@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isRateLimited, musicCredits } from '@selfmp3/shared'
+import { isRateLimited, LIVE_STREAM_REFUSAL, musicCredits } from '@selfmp3/shared'
 import { describeVideo, downloadAudio, type YtSession } from './download.js'
 
 /**
@@ -103,6 +103,26 @@ describe('which clients a download asks', () => {
     }
     await expect(describeVideo(s, 'aaaaaaaaaaa')).rejects.toThrow('Video unavailable')
     expect(asked).toEqual(['VISIONOS'])
+  })
+})
+
+describe('a live stream', () => {
+  it('is refused at the first answer, describing or downloading, with no other client asked', async () => {
+    for (const flag of ['is_live', 'is_upcoming']) {
+      const { session: s, asked } = session({ value: false })
+      const answer = s.innertube.getBasicInfo.bind(s.innertube) as (
+        ...args: unknown[]
+      ) => Promise<{ basic_info: object }>
+      ;(s.innertube as unknown as { getBasicInfo: unknown }).getBasicInfo = async (
+        ...args: unknown[]
+      ) => {
+        const info = await answer(...args)
+        return { ...info, basic_info: { ...info.basic_info, [flag]: true } }
+      }
+      await expect(downloadAudio(s, 'aaaaaaaaaaa'), flag).rejects.toThrow(LIVE_STREAM_REFUSAL)
+      await expect(describeVideo(s, 'aaaaaaaaaaa'), flag).rejects.toThrow(LIVE_STREAM_REFUSAL)
+      expect(asked, flag).toEqual(['VISIONOS', 'VISIONOS'])
+    }
   })
 })
 

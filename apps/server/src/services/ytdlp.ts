@@ -5,6 +5,7 @@ import {
   DAY_MS,
   isNeteaseUrl,
   isYouTubeUrl,
+  LIVE_STREAM_REFUSAL,
   toProbedTrack,
   type ProbedTrack,
   type ToolStatus,
@@ -303,6 +304,14 @@ function onlyMusicSites(url: string): void {
 const LINK_LINE = 'selfmp3-link '
 
 /**
+ * A download stops before it starts on a live stream or one still to come:
+ * yt-dlp would record a live one until the timeout, holding the queue all
+ * that time, and keep nothing. It exits with REJECTED when the filter says no.
+ */
+const NOT_LIVE = ['--break-match-filters', '!is_live & live_status!=is_upcoming'] as const
+const REJECTED = 101
+
+/**
  * How long the address YouTube last saw this server at is believed. A home
  * address changes rarely, and the next download or listen says it again.
  */
@@ -593,6 +602,7 @@ export class YtDlpService {
       '--format',
       'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best',
       '--no-playlist',
+      ...NOT_LIVE,
       '--no-warnings',
       '--newline',
       '--no-part',
@@ -630,6 +640,7 @@ export class YtDlpService {
     })
 
     if (result.timedOut) throw new Error('download timed out')
+    if (result.code === REJECTED) throw new Error(LIVE_STREAM_REFUSAL)
     if (result.code !== 0) {
       throw this.#failure(summarizeError(result.stderr + result.stdout, 'download failed'))
     }

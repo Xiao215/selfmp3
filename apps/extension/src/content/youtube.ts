@@ -6,15 +6,17 @@ import { findAnchor, siteOf } from './anchors.js'
 import type { PillState } from '../bridge.js'
 import { askPage } from './ask.js'
 import { createChecks } from './checks.js'
+import { isLive } from './live.js'
 import { createPill, PILL_TAG, type PillHandles } from './pill.js'
 import { VIDEOS_ATTRIBUTE } from './videoIds.js'
 
 /**
  * The pill on YouTube, YouTube Music and m.youtube.com (B1).
  *
- * The page's kind comes from the address alone — only a watch page gets a pill —
- * and the video id is read from the address at click time, because for about a
- * second after an in-page navigation the row still belongs to the last video.
+ * The page's kind comes from the address — only a watch page gets a pill, and
+ * not while its video is live (live.ts) — and the video id is read from the
+ * address at click time, because for about a second after an in-page
+ * navigation the row still belongs to the last video.
  *
  * Three things learned from trying this on the live pages (docs/features/browser-extension.md,
  * "What the spike settled", question 4):
@@ -185,7 +187,8 @@ function ensure(): void {
   try {
     if (!site) return
     const videoId = videoIdNow()
-    if (!videoId) {
+    // A live stream has nothing to import until it ends (live.ts).
+    if (!videoId || isLive(document, videoId)) {
       dismissPills()
       return
     }

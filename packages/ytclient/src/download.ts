@@ -5,7 +5,7 @@
  * initialization". Bundled into one file, there is no circle left to order.
  */
 import { Innertube, Platform } from 'youtubei.js/web.bundle'
-import { isRateLimited, messageOf, youtubeAddressOf } from '@selfmp3/shared'
+import { isRateLimited, LIVE_STREAM_REFUSAL, messageOf, youtubeAddressOf } from '@selfmp3/shared'
 import { createPoMinter, type PoMinter } from './poToken.js'
 import type { VideoFacts } from './keptSongs.js'
 import type { YtFetch } from './transport.js'
@@ -186,7 +186,13 @@ async function describeWith(
   if (playability?.status !== 'OK') {
     throw new Error(`${playability?.status ?? 'no status'}: ${playability?.reason ?? ''}`.trim())
   }
+  if (isLive(info)) throw new LiveStream(LIVE_STREAM_REFUSAL)
   return factsOf(info)
+}
+
+/** A broadcast going on now, or one still to start: nothing to download until it ends. */
+function isLive(info: Awaited<ReturnType<Innertube['getBasicInfo']>>): boolean {
+  return Boolean(info.basic_info.is_live || info.basic_info.is_upcoming)
 }
 
 /** What a player answer says of its video. */
@@ -251,6 +257,7 @@ export async function downloadAudio(
           failed(client, reason.trim())
           break
         }
+        if (isLive(info)) throw new LiveStream(LIVE_STREAM_REFUSAL)
         const format = info.chooseFormat({ type: 'audio', quality: 'best', format: 'mp4' })
         const url = await format.decipher(player)
         if (!url) throw new GiveUp('no link to decipher (the client may answer in SABR only)')
@@ -270,7 +277,9 @@ export async function downloadAudio(
           attempts,
         }
       } catch (error) {
-        if (options.signal?.aborted || error instanceof TooMany) throw error
+        if (options.signal?.aborted || error instanceof TooMany || error instanceof LiveStream) {
+          throw error
+        }
         // A refusal for rate anywhere (a 429 on the player request, Google's
         // "unusual traffic") is the same answer as one on the media: no other client is asked.
         const said = messageOf(error)
@@ -289,6 +298,9 @@ export async function downloadAudio(
     { attempts },
   )
 }
+
+/** The video is a live stream: every client would say so, so none is asked. */
+class LiveStream extends Error {}
 
 /** This client cannot give this song: the next client is asked. */
 class GiveUp extends Error {}

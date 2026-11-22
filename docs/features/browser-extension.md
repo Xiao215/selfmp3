@@ -405,6 +405,19 @@ which the Import page understands from the share target.
   `music.youtube.com`. The page kind comes from the URL alone (`pageKind`):
   only `/watch?v=` gets a pill, whatever `list=` says. YouTube Music's album
   links turn into `/playlist?list=OLAK5uy_…`, and its artists are `/@handle`.
+- **Not on a live stream** (`live.ts`), nor one still to start: until it ends
+  there is nothing to import. The address cannot say, and the player's classes
+  and badge follow playback, so the player's own answer is read
+  (`#movie_player.getPlayerResponse().videoDetails.isLive` / `isUpcoming`),
+  which only the page's world can call. The content script fires
+  `selfmp3-live-ask` on the document; the page-world script answers inside that
+  `dispatchEvent` by writing the live video on `<html data-selfmp3-live>`. The
+  answer names its video, so the last video's answer, for a moment after an
+  in-page navigation, is not taken for this one; going from a song to a live
+  stream, the pill leaves once the player has the stream. Tried on all three
+  sites on 2026-11-22. The server's yt-dlp download (`--break-match-filters`,
+  exit 101) and a device's download refuse one too, in one sentence
+  (`LIVE_STREAM_REFUSAL`), for the popup and the menu, which go by the address.
 - **When to look again.** One `ensure()` runs at start; on the Navigation API's
   `currententrychange` (available in the content script's world, fires within
   10 ms of every URL change on all three sites, Back included); on
@@ -479,8 +492,8 @@ worker (`undoState`, `undo`; the pill's `pillUndo`) rather than deciding themsel
 - **Up next has no links.** A queue row's video is only in the data Polymer
   hands it, a property the page's own JavaScript sets, which a content script
   cannot see from its own world. So a second, tiny script runs in the page's
-  world (`"world": "MAIN"` in the manifest, YouTube Music only):
-  `videoIds.ts` reads `data.videoId`, plus both halves under a Song/Video
+  world (`"world": "MAIN"` in the manifest; on all three sites for `live.ts`,
+  the stamping on YouTube Music only): `videoIds.ts` reads `data.videoId`, plus both halves under a Song/Video
   wrapper, and writes them on the row as `data-selfmp3-videos`. It asks
   nothing of the extension. Polymer reuses rows as the queue moves, so it
   writes again after every change, and the content script watches that

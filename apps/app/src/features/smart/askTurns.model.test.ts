@@ -23,6 +23,7 @@ const turn = (id: number, patch: Partial<Turn> = {}): Turn => ({
   kinds: [],
   reply: null,
   carried: {},
+  worked: null,
   broughtBack: false,
   ...patch,
 })

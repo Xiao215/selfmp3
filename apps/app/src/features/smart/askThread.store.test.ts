@@ -44,6 +44,7 @@ const turn = (id: number, asked: string, patch: Partial<Turn> = {}): Turn => ({
   kinds: ['playback'],
   reply: skipped,
   carried: { 0: 'Skipped to Monster.' },
+  worked: null,
   broughtBack: false,
   ...patch,
 })
@@ -70,6 +71,25 @@ describe('askThread.store', () => {
     expect(back?.[0]?.reply).toEqual(skipped)
     expect(back?.[0]?.carried).toEqual({ 0: 'Skipped to Monster.' })
     expect(back?.[0]?.broughtBack).toBe(true)
+  })
+
+  it('keeps the steps an answer took with it, and reads a conversation kept before them', async () => {
+    const worked = {
+      steps: [
+        { text: 'Find songs tagged calm · 349 songs', done: true, waiting: false, parts: [] },
+      ],
+      ms: 41_000,
+    }
+    const before = await reloaded()
+    before.keepThread('a1', [turn(1, 'skip this song', { worked })])
+    expect((await reloaded()).keptThread('a1')?.[0]?.worked).toEqual(worked)
+
+    const kept = JSON.parse(device.get('ask.threads') ?? '[]') as {
+      turns: Record<string, unknown>[]
+    }[]
+    delete kept[0]!.turns[0]!['worked']
+    device.set('ask.threads', JSON.stringify(kept))
+    expect((await reloaded()).keptThread('a1')?.[0]?.worked).toBeNull()
   })
 
   it('keeps only what was answered, and opens a reloaded thread with nothing answered as asked', async () => {

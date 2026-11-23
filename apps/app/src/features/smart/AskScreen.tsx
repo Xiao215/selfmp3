@@ -132,6 +132,7 @@ export function AskScreen(): ReactNode {
     kinds: [],
     reply: null,
     carried: {},
+    worked: null,
     broughtBack: false,
   })
   const opened = typeof params.q === 'string' ? params.q.trim() : ''

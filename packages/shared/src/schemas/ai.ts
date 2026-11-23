@@ -667,13 +667,30 @@ export const AskReplySchema = z
 export type AskReply = z.infer<typeof AskReplySchema>
 
 /**
- * How an Ask is going: its stages so far, the last one still running unless
- * done. Once it is done, what it came to, for a device whose connection
- * closed while it waited (a phone sent to the background): the server goes on
- * without it for a while and keeps the outcome under the ticket.
+ * One step of an Ask: a call the model planned, waiting until it runs, or a
+ * stage of the work. While it runs, `parts` are what it does inside: its own
+ * stages, and the searches and pages it reads on the web.
+ */
+export const AskStepSchema = z.object({
+  text: z.string(),
+  done: z.boolean(),
+  /** Planned, and not begun yet. */
+  waiting: z.boolean().default(false),
+  parts: z.array(z.object({ text: z.string(), done: z.boolean() })).default([]),
+})
+export type AskStep = z.infer<typeof AskStepSchema>
+
+/**
+ * How an Ask is going: its steps so far, the calls the model has planned
+ * waiting after the one running, and the model's latest thought. Once it is
+ * done, what it came to, for a device whose connection closed while it
+ * waited (a phone sent to the background): the server goes on without it for
+ * a while and keeps the outcome under the ticket.
  */
 export const AskProgressSchema = z.object({
-  steps: z.array(z.object({ text: z.string(), done: z.boolean() })),
+  steps: z.array(AskStepSchema),
+  /** What the model is thinking now, a sentence on what it found and will do next. */
+  thought: z.string().nullable().default(null),
   /** False for a ticket the server has not seen or has let go of: nothing will come of it. */
   known: z.boolean(),
   /** Finished, one way or the other. */

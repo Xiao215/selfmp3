@@ -4,6 +4,7 @@ import {
   type AskObject,
   type AskObjectKind,
   type AskReply,
+  type AskStep,
   type AskTurn,
 } from '@selfmp3/shared'
 import { relativeDay } from '../playlists/playlists.model'
@@ -54,11 +55,19 @@ export interface Turn {
   readonly reply: AskReply | null
   /** What each playback card in its reply came to, by the card's place ("Skipped to …"). */
   readonly carried: Readonly<Record<number, string>>
+  /** The steps its reply took and how long, folded over it once it came (D1); null until then. */
+  readonly worked: Worked | null
   /**
    * Brought back from this device's memory rather than asked on this visit:
    * what it did, it did then, so nothing in it plays or skips again.
    */
   readonly broughtBack: boolean
+}
+
+/** The steps an answer took, as they last stood, and how long it took. */
+export interface Worked {
+  readonly steps: readonly AskStep[]
+  readonly ms: number
 }
 
 /** A list a turn's reply shows, as the page opens it. */
@@ -74,7 +83,16 @@ export interface TurnList {
 export function retried(turns: readonly Turn[], id: number): readonly Turn[] {
   return turns.map(turn =>
     turn.id === id
-      ? { ...turn, answered: null, outcomes: {}, objects: [], kinds: [], reply: null, carried: {} }
+      ? {
+          ...turn,
+          answered: null,
+          outcomes: {},
+          objects: [],
+          kinds: [],
+          reply: null,
+          carried: {},
+          worked: null,
+        }
       : turn,
   )
 }

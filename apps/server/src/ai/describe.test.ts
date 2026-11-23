@@ -337,7 +337,9 @@ group('describe', () => {
     const steps = progress.track('ticket-123456')
     const parts = { ...nothing, anyTags: ['jpop'] }
     await narrowAndPick(deps(scriptedLlm({})), 'jpop', parts, [], [], steps)
-    expect(progress.seen('ticket-123456').steps).toEqual([{ text: '3 songs fit', done: true }])
+    expect(progress.seen('ticket-123456').steps).toEqual([
+      { text: '3 songs fit', done: true, waiting: false, parts: [] },
+    ])
     expect(progress.seen('someone-else').steps).toEqual([])
   })
 

@@ -81,9 +81,10 @@ export function aiRoutes(container: Container): Router {
     route(
       { query: z.object({ ticket: AskTicketSchema, answer: BooleanQuerySchema }) },
       ({ query }): AskProgress => {
-        const { steps, known, outcome } = container.smart.askProgress(query.ticket)
+        const { steps, thought, known, outcome } = container.smart.askProgress(query.ticket)
         return {
           steps: [...steps],
+          thought,
           known,
           done: outcome !== null,
           answer: query.answer && outcome && 'answer' in outcome ? outcome.answer : null,

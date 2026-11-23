@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
-import { AskObjectSchema, AskReplySchema, AskTurnSchema } from '@selfmp3/shared'
+import { AskObjectSchema, AskReplySchema, AskStepSchema, AskTurnSchema } from '@selfmp3/shared'
 import { prefs } from '../../ports/prefs'
 import { readTabSession, writeTabSession } from '../../ports/tabSession'
 import type { Turn } from './askTurns.model'
@@ -69,6 +69,10 @@ const StoredTurnSchema = z.object({
   kinds: z.array(z.string()),
   reply: AskReplySchema,
   carried: z.record(z.string(), z.string()),
+  worked: z
+    .object({ steps: z.array(AskStepSchema), ms: z.number() })
+    .nullable()
+    .default(null),
 })
 
 const StoredSchema = z.array(
@@ -133,6 +137,7 @@ function stored(): Stored {
               kinds: [...turn.kinds],
               reply: turn.reply,
               carried: turn.carried,
+              worked: turn.worked && { steps: [...turn.worked.steps], ms: turn.worked.ms },
             },
           ]
         : [],

@@ -17,7 +17,14 @@ const answer: AskReply = {
   cards: [{ kind: 'explore', say: 'Two albums.', songIds: [3, 4], get: null }],
   from: [],
 }
-const running: AskProgress = { steps: [], known: true, done: false, answer: null, failed: null }
+const running: AskProgress = {
+  steps: [],
+  thought: null,
+  known: true,
+  done: false,
+  answer: null,
+  failed: null,
+}
 const done: AskProgress = { ...running, done: true }
 
 /** A server whose answer to the Ask itself is `posted`, and whose progress is read from `progress`. */

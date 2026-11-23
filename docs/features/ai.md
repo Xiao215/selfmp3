@@ -562,6 +562,21 @@ answers with the stages so far in plain words and real numbers — "Read what yo
 titles and lyrics", "Choosing the one you mean"; for Tidy up "Reading the names of 1,340
 songs". The answer itself still comes back as one response.
 
+The list says what is still to come (Xiao picked A1 B1 C1 D1 E1 F1, 2026-11-23, canvas
+https://claude.ai/artifact/1YcXwF6C27LTFd8aK4nLSu). Ask's model call is watched (`watch` in
+`ai/llm.ts`), so its replies stream. Each round's tool calls become steps the moment the
+round's reply is in, worded by their tools (`says` in `askTools.ts`: "Find songs tagged calm",
+"Search the web: …", "Write the answer") and waiting, a dashed ring, until they run. A call's
+own stages are parts of its step, shown under it once it has two or more. The searches and
+pages Claude reads inside `search_web` are parts too, from cli-bridge's `web_tool` deltas on
+the OpenAI stream ("“Aimer new single”", "natalie.mu"); done, the step says "1 search, 2 pages".
+The model looking again after its calls' results is its own step ("Looked again"). A call
+that failed leaves the list, as the model plans it again if it still wants it. The model's
+thinking summary, cli-bridge's `reasoning_content` while the reply streams, is one italic
+line under the running step (`thought`); Gemini sends none. Once the answer comes, the list
+folds into one line over it, "5 steps · 41 s", which opens it again (`WorkedFold` in
+`Working.tsx`), and is kept with the turn on the device (`worked` in `askThread.store.ts`).
+
 An Ask outlasts its connection (`outlast` in `ai/progress.ts`, `askKept.ts` on the device). A
 phone sent to the background loses the connection though nobody stopped asking, so a closed
 connection no longer stops the model: the work goes on for as long as the device asks after

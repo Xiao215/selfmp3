@@ -446,6 +446,114 @@ describe('tools', () => {
   })
 })
 
+describe('a watched call', () => {
+  /** A streamed reply as cli-bridge sends it: one `data:` event per chunk, then [DONE]. */
+  const stream = (...chunks: unknown[]): Response =>
+    new Response(
+      [...chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`), 'data: [DONE]\n\n'].join(''),
+      { headers: { 'content-type': 'text/event-stream' } },
+    )
+  const delta = (d: Record<string, unknown>, finish: string | null = null, extra = {}) => ({
+    choices: [{ index: 0, delta: d, finish_reason: finish }],
+    ...extra,
+  })
+  const look = tool({
+    name: 'look',
+    description: 'Look something up',
+    parameters: z.object({ what: z.string() }),
+    run: ({ what }) => ({ found: what }),
+    says: ({ what }) => `Look up “${what}”`,
+  })
+
+  it('streams, telling its thinking, its planned calls in their tools’ words, each as it runs, and its web reads', async () => {
+    const told: string[] = []
+    const { fetch, calls: sent } = fakeFetch(
+      stream(
+        delta({ role: 'assistant', content: '' }),
+        delta({ reasoning_content: 'They want two things.' }),
+        delta({ reasoning_content: '\n\nLooking both ' }),
+        delta({ reasoning_content: 'up.' }),
+        delta({
+          web_tool: { id: 'w1', name: 'web_search', input: { query: 'aimer' }, status: 'running' },
+        }),
+        delta({ web_tool: { id: 'w1', name: 'web_search', status: 'done' } }),
+        delta({
+          tool_calls: [
+            { index: 0, id: 'c1', type: 'function', function: { name: 'look', arguments: '{"wh' } },
+          ],
+        }),
+        delta({ tool_calls: [{ index: 0, function: { arguments: 'at":"rain"}' } }] }),
+        delta({
+          tool_calls: [
+            { index: 1, id: 'c2', type: 'function', function: { name: 'look', arguments: '{}' } },
+          ],
+        }),
+        delta({}, 'tool_calls', { paused_run: 'run-1' }),
+        { choices: [], usage: { prompt_tokens: 9, completion_tokens: 3 } },
+      ),
+      stream(
+        delta({ content: '{"n": 2, ' }),
+        delta({ content: '"why": "rain"}' }),
+        delta({}, 'stop'),
+      ),
+    )
+    const llm = openAiCompatible(settings, { fetch, logger })
+    const { value } = await llm.generate({
+      ...request,
+      tools: [look],
+      watch: {
+        planned: calls => told.push(`planned ${calls.map(call => call.text).join(' / ')}`),
+        running: id => told.push(`running ${id}`),
+        ran: (id, failed) => told.push(`ran ${id}${failed ? ' (failed)' : ''}`),
+        again: () => told.push('again'),
+        thought: text => told.push(`thought ${text}`),
+        web: event => told.push(`web ${event.kind} ${event.what} ${event.state}`),
+      },
+    })
+
+    expect(value).toEqual({ n: 2, why: 'rain' })
+    expect(sent[0]!.body).toMatchObject({ stream: true, stream_options: { include_usage: true } })
+    expect(told).toEqual([
+      'thought They want two things.',
+      'thought Looking both',
+      'thought Looking both up.',
+      'web search aimer running',
+      'web search  done',
+      // Arguments that do not fit are named by their tool.
+      'planned Look up “rain” / look',
+      'running c1',
+      'ran c1',
+      'running c2',
+      'ran c2 (failed)',
+      'again',
+    ])
+    // The calls went back as one reply, and the waiting run is continued, not let go.
+    const messages = sent[1]!.body['messages'] as { role: string; tool_calls?: unknown[] }[]
+    expect(messages.find(m => m.role === 'assistant')?.tool_calls).toEqual([
+      { id: 'c1', type: 'function', function: { name: 'look', arguments: '{"what":"rain"}' } },
+      { id: 'c2', type: 'function', function: { name: 'look', arguments: '{}' } },
+    ])
+  })
+
+  it('fails on a chunk that says it stopped partway', async () => {
+    const { fetch } = fakeFetch(
+      stream(delta({ content: '{"n"' }), { error: { message: 'usage limit' } }),
+    )
+    const llm = openAiCompatible(settings, { fetch, logger })
+    await expect(llm.generate({ ...request, watch: {} })).rejects.toMatchObject({
+      kind: 'unreachable',
+      message: expect.stringContaining('usage limit'),
+    })
+  })
+
+  it('reads a reply in one piece from an endpoint that does not stream', async () => {
+    const { fetch } = fakeFetch(reply('{"n": 1, "why": "whole"}'))
+    const llm = openAiCompatible(settings, { fetch, logger })
+    const { value } = await llm.generate({ ...request, watch: {} })
+    expect(value).toEqual({ n: 1, why: 'whole' })
+  })
+})
+
 describe('a run the endpoint keeps waiting', () => {
   /** A reply with tool calls that left cli-bridge's process waiting, as `paused_run` says. */
   const paused = (run: string, ...list: { name: string; args: string }[]): Response =>

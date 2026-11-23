@@ -3,6 +3,7 @@ import {
   AskOrderSchema,
   AskSortSchema,
   AskStatsRangeSchema,
+  type AskStatsRange,
   joinedNames,
   NO_JOINS,
   type Song,
@@ -126,6 +127,24 @@ const LISTENING_POOL = 500
 
 type ToolDeps = AskDeps & { readonly remembered: Remembered }
 
+/** A range of listening, as a step says it. */
+const RANGE_WORDS = {
+  '7d': 'this week',
+  '30d': 'this month',
+  '90d': 'of the last 3 months',
+  '365d': 'this year',
+  all: 'of all time',
+} as const satisfies Record<AskStatsRange, string>
+
+/** What `propose_names` is asked to do, as a step says it. */
+const NAMES_WORDS = {
+  checkup: 'Check your song names',
+  change: 'Work out name changes',
+  spellings: 'Make each name one spelling',
+  fill: 'Fill in what songs lack',
+  copies: 'Find songs you have twice',
+} as const
+
 /** What `search_web` comes back with: the answer the pages give, and the pages. */
 const WebAnswer = z.object({
   answer: z.string(),
@@ -174,6 +193,18 @@ export function askTools(
 
   const findSongs = tool({
     name: 'find_songs',
+    says: ({ text, title, artist, album, tags, lyrics, playlist }) => {
+      const what = [
+        text ? `with “${text}”` : null,
+        title ? `called “${title}”` : null,
+        artist?.length ? `by ${artist.join(', ')}` : null,
+        album?.length ? `from ${album.join(', ')}` : null,
+        tags?.length ? `tagged ${tags.join(', ')}` : null,
+        lyrics ? `that sing “${lyrics}”` : null,
+        playlist ? `in “${playlist}”` : null,
+      ].filter(Boolean)
+      return what.length > 0 ? `Find songs ${what.join(' ')}` : 'Find songs'
+    },
     description:
       'Find songs of theirs and keep them as a set named `as`, which later calls can name in a scope, in this reply or the next. Every condition given must hold; leave the rest out. Artist, album and tag names are matched as the library spells them, across scripts and an artist’s other names; a name the library does not have matches no song and comes back under unmatched with the names nearest it, so look again with one of those rather than concluding it is missing. text matches words in a title, artist, album or lyrics; title only titles; lyrics only lyrics. words is with or without lyrics. playlist keeps the songs in one of their playlists, in its order. scope starts from a set or ids instead of the whole library. sort and order put the set in an order and limit keeps that many from the front. The answer is the set’s size, its minutes and its first rows; offset shows later rows. When it comes to no songs, emptiedBy says which condition left none.',
     parameters: z.object({
@@ -229,6 +260,7 @@ export function askTools(
 
   const countBy = tool({
     name: 'count_by',
+    says: ({ by }) => `Count your songs by ${by}`,
     description:
       'Count songs by artist, album, tag or year, most first: over the whole library, or over a scope. A song by several artists counts once for each, and an artist’s spellings joined by their other names count as one. An album is told apart by who it is by. The answer is how many songs were counted, how many different values there are, and the groups.',
     parameters: z.object({
@@ -263,6 +295,7 @@ export function askTools(
 
   const listening = tool({
     name: 'listening',
+    says: ({ range }) => `Read your listening ${RANGE_WORDS[range]}`,
     description:
       'Their listening over a range of days, from their plays: the most played songs, artists or tags, as many as limit, or the totals (plays, minutes, songs played, songs never played, the streak of days). A scope keeps only the plays of its songs. Songs come with ids that may be named afterwards.',
     parameters: z.object({
@@ -329,6 +362,7 @@ export function askTools(
 
   const lookupNames = tool({
     name: 'lookup_names',
+    says: ({ kind, query }) => `Look up the ${kind} “${query}”`,
     description:
       'The names of their artists, albums, tags or playlists nearest some words, best first, each with how many songs: matched with case, accents, punctuation and script set aside (Chinese also as pinyin), an artist by its other names too, then by a name holding the words, then by a few slips. Use it to learn how the library spells something before naming it to another tool.',
     parameters: z.object({
@@ -355,6 +389,7 @@ export function askTools(
 
   const pickByTaste = tool({
     name: 'pick_by_taste',
+    says: ({ brief, count }) => `Choose ${count ?? 'songs'}: ${brief}`,
     description:
       'Choose songs from a scope by judgement and keep them as a set named `as`: brief says what every song must be or what they are for, sound says in English how they should sound for the listening model (positive words only), count or minutes how many or how long (25 when neither is said), like a song they should sound close to, avoid songs to leave out. keep names songs already shown that stay first, in their places, when they are in the scope; only the rest is chosen around them, and none is chosen when they are enough. A model reads the songs against the brief. When none fit, the set is empty and notes say why: tell them rather than loosening. Notes also say what else made it fewer (songs set to rest, a default number).',
     parameters: z.object({
@@ -466,6 +501,7 @@ export function askTools(
 
   const judgeEach = tool({
     name: 'judge_each',
+    says: ({ brief }) => `Go through each: ${brief}`,
     description:
       'Read every song of a scope against a brief, one by one, and keep the ones that are it as a set named `as`: for how many songs or which songs are something only listening or knowing the music can tell (what they are about, how they sound, their language when names do not show it). Unlike pick_by_taste it aims at no number: every song that is it is kept. Past 600 songs an even spread of 600 is read, and judged says how many of how many, so a count from it is an estimate.',
     parameters: z.object({
@@ -501,6 +537,7 @@ export function askTools(
 
   const findHalfRemembered = tool({
     name: 'find_half_remembered',
+    says: () => 'Find the song you half remember',
     description:
       'Look for one song they half remember and keep the few that could be it as a set named `as`, best first, each with why. terms are words likely in its title, artist, album or lyrics, in every language and script the library uses; brief is what they remember, in a sentence. Empty when none of their songs could be it.',
     parameters: z.object({
@@ -540,6 +577,7 @@ export function askTools(
 
   const proposeTags = tool({
     name: 'propose_tags',
+    says: () => 'Work out tag changes',
     description:
       'Propose changes to their tags, kept under `as` for the answer to show; nothing is changed until they accept. With add or remove, every song of the scope is given those tags or has them taken off, exactly as asked, with no judging (a tag they lack is made). Otherwise the review judges: request says what to do in their words; focus the tags in question as they are spelled; songs which songs to look at against them (without: not carrying them yet; with: carrying them; all; untagged; none for changes to tags alone); ops renames, merges and deletes of tags; newTag a tag to make; artists only those artists’ songs; checkup true to check every tag. Give focus, songs and ops when you can tell them, and the review does not read the request again. scope limits it to those songs and no others. limit is the most songs to change. The answer lists the proposed changes.',
     parameters: z.object({
@@ -604,6 +642,7 @@ export function askTools(
 
   const proposeNames = tool({
     name: 'propose_names',
+    says: ({ what }) => NAMES_WORDS[what],
     description:
       'Propose changes to their songs’ names, kept under `as` for the answer to show; nothing is changed until they accept. what is checkup to check and clean the names, change for a change they describe in request, spellings to make each artist written more than one way one name, fill to fill in a missing album or year from the catalogues, copies to find songs they have more than once. lookUp is true when the new names must come from outside the library (official names, another language’s published name). scope limits it to those songs; limit is the most songs to change. The answer lists the proposed changes.',
     parameters: z.object({
@@ -662,6 +701,10 @@ export function askTools(
   const music = deps.music
   const albumTracks = tool({
     name: 'album_tracks',
+    says: ({ albums }) =>
+      albums.length === 1
+        ? `Read “${albums[0]!.album}” on 网易云`
+        : `Read ${albums.length} albums on 网易云`,
     description:
       'Albums’ track lists from 网易云, the music catalogue, with which tracks they have: for each album asked for (its name as published, and its artist when known), the album 网易云 lists under that name, how many tracks it has, which of them are theirs (with ids) and the titles of the ones they lack, plus the other albums 网易云 listed for the same words in case the first is the wrong one. Use it to say how much of an album they have.',
     parameters: z.object({
@@ -722,6 +765,7 @@ export function askTools(
   const search = deps.catalogue
   const catalogue = tool({
     name: 'catalogue',
+    says: ({ words }) => `Look up “${words}” on 网易云`,
     description:
       'Songs 网易云, the music catalogue, lists for some words (a title, an artist, an album, in any language): the publisher’s own names, often in two languages, with album and length in seconds. Use it for what a song or album is called, who it is by, or what exists that they may not have; it says what 网易云 lists, not what is known or happening about the music.',
     parameters: z.object({ words: z.string().min(1).max(120) }),
@@ -741,6 +785,7 @@ export function askTools(
 
   const searchWeb = tool({
     name: 'search_web',
+    says: ({ question }) => `Search the web: ${question}`,
     description:
       'Searches the web and reads the pages it finds, for what is true or happening beyond their library and 网易云’s listings: news, tours and concerts, new releases, charts, people and bands, a song’s story, meaning, credits or samples, anything that may have changed since you learned it. question: what to find out, in the words that would find it. Returns a short answer with the pages it came from; say that it came from the web. It takes about half a minute.',
     parameters: z.object({ question: z.string().min(1).max(300) }),
@@ -762,6 +807,9 @@ export function askTools(
               json: 'text',
               webSearch: true,
               timeoutMs: WEB_MS,
+              // The searches and pages it reads, under its step, while someone waits; its
+              // thinking is about the form of its answer, nothing a person needs to read.
+              ...(steps === NO_STEPS ? {} : { watch: { web: steps.web } }),
             })
           ).value,
       )

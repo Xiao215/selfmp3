@@ -751,10 +751,38 @@ describe('deleting songs from Ask', () => {
     ],
   }
 
-  it('lines the songs up on this device, leaving out ones it does not have', () => {
-    const here = deleteSongsHere(answer, onDevice)
+  it('lines the songs up on this device, deduplicating and leaving out ones it does not have', () => {
+    const duplicated = {
+      ...answer,
+      songs: [...answer.songs, { songId: 1, why: 'second' }],
+    }
+    const here = deleteSongsHere(duplicated, onDevice)
     expect(here.songIds).toEqual([101, 102])
     expect(here.why.get(101)).toBe('live')
+  })
+
+  it('deduplicates playlist edits and sorts against the current members', () => {
+    const addCard: Extract<AskCard, { kind: 'playlistSongs' }> = {
+      kind: 'playlistSongs',
+      playlist: 'Night',
+      op: 'add',
+      by: 'rule',
+      songs: [
+        { songId: 1, why: 'calm' },
+        { songId: 1, why: 'again' },
+        { songId: 2, why: null },
+      ],
+      understanding: null,
+      unknown: [],
+      sortBy: null,
+      order: 'asc',
+    }
+    expect(playlistEditHere(addCard, onDevice, [102]).songIds).toEqual([101])
+    const sortCard: Extract<AskCard, { kind: 'playlistSongs' }> = {
+      ...addCard,
+      op: 'sort',
+    }
+    expect(playlistEditHere(sortCard, onDevice, [102, 101, 103]).songIds).toEqual([101, 102, 103])
   })
 
   it('says which playlists go too and which only lose songs, for the songs still ticked', () => {

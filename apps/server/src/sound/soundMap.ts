@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises'
 import { encodeSoundMap, messageOf, parseSoundMap, type SoundMap } from '@selfmp3/shared'
 import type { Logger } from '../logger.js'
 import type { SoundMapRepository } from '../repositories/soundMap.js'
@@ -118,7 +119,7 @@ export class SoundMapService {
     try {
       const places = await projectSounds(vectors, {
         ...(previous ? { previous } : {}),
-        pause: this.#deps.pause ?? (() => new Promise<void>(resolve => setImmediate(resolve))),
+        pause: this.#deps.pause ?? (() => setImmediate()),
       })
       if (this.#stopped) return
       repo.save({ sig, data: encodeSoundMap(places), madeAt: this.#now().toISOString() })

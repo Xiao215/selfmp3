@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod'
 import {
+  DAY_MS,
   DOORMAN_PATHS,
   DoormanAccessSchema,
   DoormanAccessUpdateSchema,
@@ -64,7 +65,7 @@ export function createAdminApp(hub: Hub): Express {
   app.get(
     '/api/admin/data',
     route({ query: DaysSchema }, async ({ query }): Promise<AdminData> => {
-      const from = utcDay(Date.now() - (query.days - 1) * 24 * 60 * 60 * 1000)
+      const from = utcDay(Date.now() - (query.days - 1) * DAY_MS)
       // Every library's plays, added up: the one thing here the libraries keep.
       const plays = new Map<string, number>()
       for (const { container } of hub.workspaces()) {
@@ -228,7 +229,7 @@ function onlyOwnNames(adminUrl: string | null) {
 
 /**
  * The page's own policy: its own scripts and requests only, its styles (a
- * bar's width is set on the element), and the app's two faces from Google Fonts.
+ * bar's width is set on the element), and the app's display face from Google Fonts.
  */
 function adminHeaders() {
   const csp = [

@@ -195,11 +195,12 @@ export function ConnectionProvider({ children }: { children: ReactNode }): React
       // A review looked up on the last server names its tags; another server's are not those.
       if (connection !== null && connection.baseUrl !== next.baseUrl) forgetImportDraft('own')
       answerFrom(false)
+      sayStorage(false)
       await saveConnection(next)
       setConnection(next)
       setStatus('ready')
     },
-    [connection, forgetCachedServer, answerFrom],
+    [connection, forgetCachedServer, answerFrom, sayStorage],
   )
 
   const signedOutOfCloud = useCallback(() => {

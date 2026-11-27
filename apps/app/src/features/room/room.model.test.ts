@@ -589,6 +589,13 @@ describe('after the room', () => {
     expect(keptTitle(as(doc, X))).toBe('With Mia')
     // Mia's own earlier record is not someone else she was with.
     expect(pastTitle(as(doc, M2))).toBe('With Xiao, Ana and Kai')
+    // Another Mia still in the room at the same time is a second person, not a duplicate.
+    const M3 = '111111111111'
+    const twoMias = ok(
+      addRoomMember(doc, { id: M3, name: 'Mia', kind: 'friend', picture: null }, 2200),
+    )
+    expect(keptTitle(as(twoMias, X))).toBe('With Mia and Mia')
+    expect(keptTitle(as(twoMias, M3))).toBe('With Xiao and Mia')
     expect(endedLine(as(doc, M2), 'ended')).toBe("Xiao's room ended")
     expect(endedLine(as(doc, M2), 'removed')).toBe("You were taken out of Xiao's room")
     expect(endedLine(as(doc, X), 'ended')).toBe('Your room ended')

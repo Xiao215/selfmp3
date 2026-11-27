@@ -67,7 +67,6 @@ jest.mock('./importSource', () => {
     history: undefined,
     invalidateQueue: () => mockInvalidateQueue(),
     editQueue: (change: unknown) => mockEditQueue(change),
-    invalidateLibrary: () => Promise.resolve(),
   }
   return { useImportSource: () => source }
 })

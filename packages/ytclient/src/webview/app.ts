@@ -70,12 +70,14 @@ export function createWebViewCore(post: (message: AppMessage) => void): WebViewC
     },
 
     receive(raw) {
-      let message: PageMessage
+      let parsed: unknown
       try {
-        message = JSON.parse(raw) as PageMessage
+        parsed = JSON.parse(raw)
       } catch {
         return
       }
+      if (typeof parsed !== 'object' || parsed === null || !('kind' in parsed)) return
+      const message = parsed as PageMessage
       if (message.kind === 'ready') {
         // A page from another version of the web app than this build speaks to: not used.
         if (message.protocol === WEBVIEW_PROTOCOL) markReady()

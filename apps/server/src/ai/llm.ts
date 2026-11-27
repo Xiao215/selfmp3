@@ -2,6 +2,7 @@ import type { AI_ERROR } from '@selfmp3/shared'
 import { z } from 'zod/v4'
 import { messageOf } from '@selfmp3/shared'
 import type { Logger } from '../logger.js'
+import { Gate } from '../util/gate.js'
 import { sha256 } from '../util/hash.js'
 
 /**
@@ -259,7 +260,7 @@ async function runCall(
   if (!parsed.success) return failed(`Wrong arguments: ${issuesOf(parsed.error)}`)
   try {
     const ran = await found.run(parsed.data as never)
-    if (found.ends) return { content: '{"ok":true}', failed: false, ended: args }
+    if (found.ends) return { content: '{"ok":true}', failed: false, ended: parsed.data }
     const result = JSON.stringify(ran) ?? 'null'
     return {
       content:
@@ -271,63 +272,6 @@ async function runCall(
   } catch (caught) {
     if (stop?.aborted || (caught instanceof LlmError && caught.kind === 'stopped')) throw caught
     return failed(messageOf(caught))
-  }
-}
-
-/**
- * At most `size` pieces of work at once; the rest wait their turn, first come
- * first served. A wait given up (`stop`) leaves the queue.
- */
-export class Gate {
-  #free: number
-  readonly #waiting: (() => void)[] = []
-  constructor(readonly size: number) {
-    this.#free = size
-  }
-
-  run<T>(work: () => Promise<T>, stop?: AbortSignal): Promise<T> {
-    // With a turn free the work starts now, not a tick later, as a call with no gate would.
-    if (this.#free > 0 && !stop?.aborted) {
-      this.#free--
-      return this.#during(work)
-    }
-    return this.#enter(stop).then(() => this.#during(work))
-  }
-
-  async #during<T>(work: () => Promise<T>): Promise<T> {
-    try {
-      return await work()
-    } finally {
-      this.#leave()
-    }
-  }
-
-  /** How many are waiting for a turn. */
-  get queued(): number {
-    return this.#waiting.length
-  }
-
-  #enter(stop: AbortSignal | undefined): Promise<void> {
-    if (stop?.aborted) return Promise.reject(new Error('stopped while waiting'))
-    return new Promise((resolve, reject) => {
-      const go = () => {
-        stop?.removeEventListener('abort', leave)
-        resolve()
-      }
-      const leave = () => {
-        const at = this.#waiting.indexOf(go)
-        if (at >= 0) this.#waiting.splice(at, 1)
-        reject(new Error('stopped while waiting'))
-      }
-      this.#waiting.push(go)
-      stop?.addEventListener('abort', leave, { once: true })
-    })
-  }
-
-  #leave(): void {
-    const next = this.#waiting.shift()
-    if (next) next()
-    else this.#free++
   }
 }
 
@@ -593,9 +537,10 @@ export function openAiCompatible(
       let open: string | null = null
       try {
         for (let attempt = 1; attempt <= 2; attempt++) {
-          let text: string
+          let text = ''
           // Answered by an ending tool, which checked it as it ran.
           let byTool = false
+          let ended: { value: unknown } | null = null
           // The model's tool calls, run and answered, until it replies or runs out of rounds.
           for (;;) {
             const callable = mayCall()
@@ -651,7 +596,6 @@ export function openAiCompatible(
               tool_calls: reply.calls,
             })
             // In the order written: a later call may use what an earlier one made.
-            let ended: { value: unknown } | null = null
             for (const call of reply.calls) {
               const ran = await runCall(tools, call, request.signal)
               toolNames.push(call.function.name)
@@ -664,7 +608,6 @@ export function openAiCompatible(
               }
             }
             if (ended) {
-              text = JSON.stringify(ended.value)
               byTool = true
               break
             }
@@ -673,7 +616,9 @@ export function openAiCompatible(
           // What the log says of it: a check's words name the library, so only that one failed.
           let logged: string
           try {
-            const parsed = request.schema.safeParse(parseReply(text))
+            const parsed = request.schema.safeParse(
+              byTool && ended ? ended.value : parseReply(text),
+            )
             const wrong =
               parsed.success && request.check && !byTool && attempt === 1
                 ? await request.check(parsed.data)
@@ -716,7 +661,10 @@ export function openAiCompatible(
             attempt,
             problem: logged,
           })
-          messages.push({ role: 'assistant', content: text }, { role: 'user', content: problem })
+          messages.push(
+            { role: 'assistant', content: byTool && ended ? JSON.stringify(ended.value) : text },
+            { role: 'user', content: problem },
+          )
         }
         throw new LlmError('invalid', `The model's answer to ${request.task} did not fit, twice`)
       } finally {

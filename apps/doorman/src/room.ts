@@ -332,8 +332,11 @@ export class Room {
     const found = await this.#member(url, { ended: true })
     if (found instanceof Response) return found
     const { doc, member } = found
-    if (input.action.type === 'add') {
-      // A song from a library is lent from the bucket of whoever adds it, so
+    if (
+      input.action.type === 'add' ||
+      (input.action.type === 'shelf' && input.action.shelf !== null)
+    ) {
+      // A song from a library is lent from the bucket of whoever brings it, so
       // the Worker must have seen them signed in as the member who joined.
       const secrets = await this.#secrets()
       if (!input.sub || secrets.subs[member] !== input.sub) {
@@ -510,14 +513,18 @@ export class Room {
     }
     if (kept.model !== input.model) return Response.json({ kept: 0 })
     const vectors = { ...kept.vectors }
+    let total = Object.keys(vectors).length
     let added = 0
     for (const [key, value] of offered) {
       if (!theirs.has(key) || key in vectors) continue
-      if (Object.keys(vectors).length >= ROOM_MAX_VECTORS) break
+      if (total >= ROOM_MAX_VECTORS) break
       vectors[key] = value
+      total++
       added++
     }
-    await this.#runtime.storage.put<RoomVectors>('vectors', { model: kept.model, vectors })
+    if (added > 0) {
+      await this.#runtime.storage.put<RoomVectors>('vectors', { model: kept.model, vectors })
+    }
     return Response.json({ kept: added })
   }
 
@@ -575,6 +582,16 @@ export class Room {
    * just asked to leave, whose socket is told so and closed.
    */
   async #save(doc: RoomDoc, removed: string | null): Promise<void> {
+    const secrets = await this.#secrets()
+    if (secrets.entryLends) {
+      const present = new Set(doc.entries.map(entry => entry.id))
+      if (Object.keys(secrets.entryLends).some(id => !present.has(id))) {
+        const entryLends = Object.fromEntries(
+          Object.entries(secrets.entryLends).filter(([id]) => present.has(id)),
+        )
+        await this.#runtime.storage.put<Secrets>('secrets', { ...secrets, entryLends })
+      }
+    }
     await this.#runtime.storage.put('doc', doc)
     await this.#runtime.storage.setAlarm(
       doc.endedAt !== null ? doc.endedAt + ENDED_KEPT_MS : doc.activeAt + ROOM_IDLE_MS,

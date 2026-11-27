@@ -5,8 +5,8 @@ import { NO_STEPS, type Steps } from './progress.js'
 
 /**
  * Music you don't have yet (docs/features/ai.md, "Getting music"): "get the
- * rest of the Liyue OST", "download 春泥棒". The router says what to look for
- * and whether it is an album or a song; 网易云 is searched, and each of the
+ * rest of the Liyue OST", "download 春泥棒". Ask (`respond.ts`) says what to
+ * look for and whether it is an album or a song; 网易云 is searched, and each of the
  * few it lists says how much of it you have already, a song at a time: the
  * same recording as catalogue names count it (`sameRecording`), and the same
  * title too, since an album holds many songs by one artist of about one

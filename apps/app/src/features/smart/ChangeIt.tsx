@@ -29,8 +29,8 @@ import { NO_AUTOFILL } from '../../ui/noAutofill'
  * "Change it" (docs/features/ai.md): an answer to Ask changed in your own
  * words — "10 首", "不要动漫的", "calmer" — rather than asked again from
  * nothing, under the head of the answer's own page. The words are asked as a
- * follow-up with the list on the screen, and the reply's list takes its place. In Ask itself the one
- * field changes a list while it wears the list's chip (B1, 2026-10-26).
+ * follow-up with the list on the screen, and the reply's list takes its place.
+ * In Ask itself the conversation's field asks about the list open beside it.
  *
  * One quiet field. While the change is worked on, the field itself says what
  * is happening, in the same place, so nothing jumps; when it lands, the list
@@ -56,7 +56,11 @@ export function ChangeIt({ answerId }: { answerId: string }): ReactNode {
       // Asked as a follow-up about this list, on the screen: Ask keeps the songs that still fit.
       const reply = await server.api.ask(
         words,
-        { playing: null, screen: CHANGED },
+        {
+          playing: null,
+          screen: CHANGED,
+          locale: Intl.DateTimeFormat().resolvedOptions().locale,
+        },
         name,
         [
           changedTurn(
@@ -162,8 +166,8 @@ function changedTurn(
 /**
  * The field a change is said in: one line with a send button that appears
  * once there are words, and while the change is worked on, what is happening
- * in the same place, so nothing jumps; with `onStop`, the send button's place
- * holds a Stop while it does. Under the head of an answer's page.
+ * in the same place, so nothing jumps, with a Stop where the send button was.
+ * Under the head of an answer's page.
  */
 function ChangeField({
   value,
@@ -183,7 +187,7 @@ function ChangeField({
   onChangeText: (value: string) => void
   onSend: () => void
   /** Gives up on the change being worked on, its words back in the field. */
-  onStop?: () => void
+  onStop: () => void
   working: boolean
   /** The stage running now, said while working. */
   doing: string
@@ -252,7 +256,7 @@ function ChangeField({
         </Animated.View>
       </Animated.View>
       <Animated.View
-        style={[styles.layer, !onStop && styles.workLayer, workStyle]}
+        style={[styles.layer, workStyle]}
         pointerEvents={working ? 'box-none' : 'none'}
         accessibilityLiveRegion="polite"
         aria-hidden={!working}
@@ -264,11 +268,9 @@ function ChangeField({
         <Text style={styles.words} numberOfLines={1}>
           {working ? `“${words}”` : ''}
         </Text>
-        {onStop ? (
-          <View style={styles.stop}>
-            <StopButton onPress={onStop} size={36} testID={`${testID}-stop`} />
-          </View>
-        ) : null}
+        <View style={styles.stop}>
+          <StopButton onPress={onStop} size={36} testID={`${testID}-stop`} />
+        </View>
       </Animated.View>
     </View>
   )
@@ -296,7 +298,6 @@ const styles = StyleSheet.create(theme => ({
     paddingLeft: 18,
     paddingRight: space.sm,
   },
-  workLayer: { paddingRight: 18 },
   stop: { marginLeft: 'auto' },
   input: {
     flex: 1,

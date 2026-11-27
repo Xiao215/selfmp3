@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Animated, Pressable, Text, View } from 'react-native'
-import type { StyleProp, TextStyle, ViewStyle } from 'react-native'
+import type { StyleProp, ViewStyle } from 'react-native'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { motion, space, iconSize } from '@selfmp3/client'
 import { useOverlay } from '../../shell/Overlay'
@@ -159,19 +159,16 @@ export function DialogHead({
   onClose,
   closeLabel = 'Close',
   style,
-  titleStyle,
 }: {
   title: string
   onClose: () => void
   closeLabel?: string
   style?: StyleProp<ViewStyle>
-  /** The title's own type, where a section title's is not it. */
-  titleStyle?: StyleProp<TextStyle>
 }): ReactNode {
   const { theme } = useUnistyles()
   return (
     <View style={[styles.head, style]}>
-      <Text style={titleStyle ?? styles.title} accessibilityRole="header" aria-level={2}>
+      <Text style={styles.title} accessibilityRole="header" aria-level={2}>
         {title}
       </Text>
       <IconButton onPress={onClose} label={closeLabel}>

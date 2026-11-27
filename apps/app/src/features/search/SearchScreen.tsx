@@ -10,7 +10,7 @@ import Reanimated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { StyleSheet } from 'react-native-unistyles'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import {
   clipText,
   type LyricsSearchHit,
@@ -73,7 +73,6 @@ import {
   type SearchSection,
 } from './search.model'
 import { useSongsById } from '../../ui/songsById'
-import { useFocusOnArrival } from '../../ui/useFocusOnArrival'
 import { showToast } from '../../ui/toast'
 import { useFadeMotion } from '../../ui/rowMotion'
 import { playableLink } from '../room/linkSong'
@@ -87,9 +86,10 @@ import {
   useRoomAdds,
   type RoomAdds,
 } from '../room/RoomPicks'
+import { isBehind } from '../../ui/backTo.model'
 import { useGoBack } from '../../ui/useBackTo'
 import { quietNextStepTo } from '../../shell/pageStep'
-import { useMotionReduced } from '../../ui/motion'
+import { motionMs, useMotionReduced } from '../../ui/motion'
 import { EASE_IN_POINTS, MOVE_MS } from '../../ui/motion.model'
 import {
   returnToDoor,
@@ -130,6 +130,7 @@ const WORDS_SETTLE_MS = 400
  */
 export function SearchScreen(): ReactNode {
   const router = useRouter()
+  const navigation = useNavigation()
   const params = useLocalSearchParams<{ q?: string; to?: string; section?: string }>()
   const { state: room } = useRoom()
   const adding = params.to === 'room' ? room : null
@@ -139,7 +140,21 @@ export function SearchScreen(): ReactNode {
   const { data: library } = useLibrary()
   const currentId = usePlayingSongId()
 
-  const [query, setQuery] = useState(() => (typeof params.q === 'string' ? params.q : ''))
+  const paramQ = typeof params.q === 'string' ? params.q : ''
+  const [query, setQuery] = useState(paramQ)
+  const prevParamQ = useRef(paramQ)
+  const writtenQ = useRef<string | null>(null)
+  useEffect(() => {
+    if (paramQ === prevParamQ.current) return
+    prevParamQ.current = paramQ
+    if (writtenQ.current === paramQ) {
+      writtenQ.current = null
+      return
+    }
+    writtenQ.current = null
+    setQuery(paramQ)
+  }, [paramQ])
+
   // A search counted as it starts: the field going from empty to something.
   const searching = query.trim() !== ''
   useEffect(() => {
@@ -153,6 +168,12 @@ export function SearchScreen(): ReactNode {
    */
   const opened = isSearchSection(params.section) ? params.section : null
   const [section, setSection] = useState<SearchSection | null>(opened)
+  const prevOpened = useRef(opened)
+  useEffect(() => {
+    if (opened === prevOpened.current) return
+    prevOpened.current = opened
+    setSection(opened)
+  }, [opened])
   const seeAll = useCallback(
     (next: SearchSection) =>
       router.push({
@@ -175,10 +196,13 @@ export function SearchScreen(): ReactNode {
   // here, finds them.
   const typing = query.trim()
   useEffect(() => {
-    if ((params.q ?? '') === typing) return undefined
-    const timer = setTimeout(() => router.setParams({ q: typing || undefined }), WORDS_SETTLE_MS)
+    if (paramQ === typing) return undefined
+    const timer = setTimeout(() => {
+      writtenQ.current = typing
+      router.setParams({ q: typing || undefined })
+    }, WORDS_SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [router, params.q, typing])
+  }, [router, paramQ, typing])
   const field = useRef<TextInput>(null)
   // ↓ from the field into the results goes on through them; ↑ from the top back up.
   useArrowsBetweenStops(RESULTS_ID, () => field.current?.focus())
@@ -223,11 +247,13 @@ export function SearchScreen(): ReactNode {
   // Home's field brought what is shown before typing in with it as it rose:
   // it is already there, and does not fade in a second time.
   const [drawnByDoor] = useState(() => fromDoor && query.trim() === '' && adding === null)
-  // Home's field keeps the keyboard while this page is pushed, which would
-  // have taken it from a field focused on the way, and hands it over once
-  // the push has finished. Taken in the middle, it dropped and rose again.
-  // Home's field goes once this one has the focus (`settleDoor`, onFocus).
-  useFocusOnArrival(field, fromDoor)
+  // Search arrives without a stack animation (`stackAnimation` gives `/search`
+  // `'none'`), so it takes the focus from Home's rising field as soon as it
+  // mounts rather than waiting on `transitionEnd`, and Home's field goes once
+  // this one has the focus (`settleDoor`, onFocus).
+  useEffect(() => {
+    if (fromDoor) field.current?.focus()
+  }, [fromDoor])
   const reduced = useMotionReduced()
   const [leaving, setLeaving] = useState(false)
   const shownBelow = useSharedValue(1)
@@ -239,13 +265,20 @@ export function SearchScreen(): ReactNode {
   }, [router])
   const close = (): void => {
     if (leaving) return
-    if (fromDoor && !wide && !reduced && router.canGoBack() && returnToDoor()) {
+    if (
+      fromDoor &&
+      !wide &&
+      !reduced &&
+      isBehind(navigation.getState(), '/') &&
+      router.canGoBack() &&
+      returnToDoor()
+    ) {
       setLeaving(true)
       field.current?.blur()
       shownBelow.set(
         withTiming(
           0,
-          { duration: MOVE_MS.rowOut, easing: Easing.bezier(...EASE_IN_POINTS) },
+          { duration: motionMs(MOVE_MS.rowOut), easing: Easing.bezier(...EASE_IN_POINTS) },
           finished => {
             if (finished) scheduleOnRN(downIntoHome)
           },
@@ -315,7 +348,10 @@ export function SearchScreen(): ReactNode {
                   // A cleared field is a fresh search, back on All.
                   onChangeText={text => {
                     setQuery(text)
-                    if (text.trim() === '') setSection(null)
+                    if (text.trim() === '') {
+                      setSection(null)
+                      if (opened !== null) router.setParams({ section: undefined })
+                    }
                   }}
                   // Enter asks only when nothing matches (I1); with matches it puts
                   // the keyboard away and the results stay where they are.

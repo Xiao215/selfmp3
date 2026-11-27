@@ -244,6 +244,7 @@ export function WelcomeScreen(): ReactNode {
   useEffect(
     () =>
       onSignInBack('welcome', back => {
+        attempt.current += 1
         if (back.kind === 'refused') {
           // Nothing to wait for any more: the attempt is over, and the poll
           // would have gone on saying "Finish in your browser" until it ran out.

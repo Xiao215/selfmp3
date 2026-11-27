@@ -34,7 +34,7 @@ describe('forgottenGems', () => {
   it('picks loved or well-played songs that have gone quiet, and nothing else', () => {
     const result = forgottenGems(LIBRARY, { limit: 20, now: NOW })
     // 3 is recent, 4 was never liked, 7 is one day short.
-    expect(result.gems.map(gem => gem.song.id).sort((a, b) => a - b)).toEqual([1, 2, 5])
+    expect(result.songs.map(each => each.id).sort((a, b) => a - b)).toEqual([1, 2, 5])
     expect(result.total).toBe(3)
   })
 
@@ -42,29 +42,31 @@ describe('forgottenGems', () => {
     const until = (days: number) => new Date(NOW + days * DAY).toISOString()
     const library = LIBRARY.map(each => (each.id === 1 ? { ...each, restUntil: until(5) } : each))
     expect(
-      forgottenGems(library, { limit: 20, now: NOW }).gems.map(gem => gem.song.id),
+      forgottenGems(library, { limit: 20, now: NOW }).songs.map(each => each.id),
     ).not.toContain(1)
     const woken = LIBRARY.map(each => (each.id === 1 ? { ...each, restUntil: until(-1) } : each))
-    expect(forgottenGems(woken, { limit: 20, now: NOW }).gems.map(gem => gem.song.id)).toContain(1)
+    expect(forgottenGems(woken, { limit: 20, now: NOW }).songs.map(each => each.id)).toContain(1)
   })
 
   it('ranks by plays times days since, within the random nudge', () => {
     // Song 1: 20 × 120 = 2400; song 2: 8 × 90 = 720; song 5: 1 × 100 = 100.
     // The nudge is at most ±25 %, so the order cannot flip.
     for (const random of [() => 0, () => 0.999]) {
-      const { gems } = forgottenGems(LIBRARY, { limit: 20, now: NOW, random })
-      expect(gems.map(gem => gem.song.id)).toEqual([1, 2, 5])
-      expect(gems[0]?.daysSince).toBe(120)
-      expect(gems[2]?.daysSince).toBe(100)
+      const { songs } = forgottenGems(LIBRARY, { limit: 20, now: NOW, random })
+      expect(songs.map(each => each.id)).toEqual([1, 2, 5])
     }
   })
 
   it('honours the limit', () => {
-    expect(forgottenGems(LIBRARY, { limit: 1, now: NOW }).gems).toHaveLength(1)
+    expect(forgottenGems(LIBRARY, { limit: 1, now: NOW }).songs).toHaveLength(1)
   })
 
   it('returns nothing on an empty library', () => {
     expect(libraryAgeDays([], NOW)).toBe(0)
-    expect(forgottenGems([], { limit: 10, now: NOW })).toEqual({ gems: [], minDays: 14, total: 0 })
+    expect(forgottenGems([], { limit: 10, now: NOW })).toEqual({
+      songs: [],
+      minDays: 14,
+      total: 0,
+    })
   })
 })

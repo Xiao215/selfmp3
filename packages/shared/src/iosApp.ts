@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { bytesToHex } from './base64.js'
 import { fetchPhoneBuild, phoneBuildSchema, releaseAssetUrl } from './phoneBuilds.js'
 
 /**
@@ -42,7 +43,7 @@ export type IosLatest = z.infer<typeof iosLatestSchema>
  */
 export async function iphoneKey(udid: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(udid.toUpperCase()))
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  return bytesToHex(new Uint8Array(digest))
 }
 
 /** An iPhone's ID: 40 hex digits on older iPhones, `00008140-00094D0436F3001C` since. */

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { API_ERROR, type CloudSnapshot } from '@selfmp3/shared'
+import { API_ERROR, CLOUD_SESSION_KEY, type CloudSnapshot } from '@selfmp3/shared'
 import { createCloudLibrary } from './library.js'
 import type { CloudPlatform, CloudResponse, DeviceStore } from './platform.js'
 import { createCloudRoutes, parseQuery } from './routes.js'
@@ -206,7 +206,7 @@ describe('/api/cloud/uids', () => {
 
     const session = createCloudSession(platform)
     const library = createCloudLibrary(platform, session)
-    return { session, fetched, files, ...createCloudRoutes(platform, session, library) }
+    return { store, session, fetched, files, ...createCloudRoutes(platform, session, library) }
   }
 
   /**
@@ -235,7 +235,7 @@ describe('/api/cloud/uids', () => {
       tags: [tag],
       playlists: [{ ...SNAPSHOT.playlists[0]!, songUids: [uid('b')] }],
     })
-    await made.session.saveSession(SESSION)
+    await made.store.write(CLOUD_SESSION_KEY, SESSION)
     const ids = (await made.cloudRequest('GET', '/api/cloud/uids', undefined)) as {
       songs: { id: number; uid: string }[]
     }
@@ -282,7 +282,7 @@ describe('/api/cloud/uids', () => {
 
   it('rests a song and wakes it again, as an edit of its own field', async () => {
     const made = device()
-    await made.session.saveSession(SESSION)
+    await made.store.write(CLOUD_SESSION_KEY, SESSION)
     const read = async () =>
       (
         (await made.cloudRequest('GET', '/api/library', undefined)) as {
@@ -304,7 +304,7 @@ describe('/api/cloud/uids', () => {
 
   it('names the uid behind each id this device handed out', async () => {
     const made = device()
-    await made.session.saveSession(SESSION)
+    await made.store.write(CLOUD_SESSION_KEY, SESSION)
 
     const answer = (await made.cloudRequest('GET', '/api/cloud/uids', undefined)) as {
       songs: { id: number; uid: string }[]
@@ -329,7 +329,7 @@ describe('/api/cloud/uids', () => {
     // As library reads they looked at the bucket, two counted listings, every
     // eighty seconds the app was open.
     const made = device()
-    await made.session.saveSession(SESSION)
+    await made.store.write(CLOUD_SESSION_KEY, SESSION)
     await made.cloudRequest('GET', '/api/cloud/server', undefined)
     const asked = made.fetched.length
 
@@ -368,7 +368,7 @@ describe('/api/cloud/uids', () => {
   it('calls a snapshot that does not read an unexpected answer, not offline', async () => {
     for (const bytes of ['{"format": 1, "songs": [', JSON.stringify({ format: 'one' })]) {
       const made = device(undefined, bytes)
-      await made.session.saveSession(SESSION)
+      await made.store.write(CLOUD_SESSION_KEY, SESSION)
       await expect(made.cloudRequest('GET', '/api/library', undefined)).rejects.toMatchObject({
         status: 502,
         code: 'contract_mismatch',
@@ -389,7 +389,7 @@ describe('/api/cloud/uids', () => {
   /** A signed-in device, and the id it gave each song and the playlist. */
   async function signedIn() {
     const made = device()
-    await made.session.saveSession(SESSION)
+    await made.store.write(CLOUD_SESSION_KEY, SESSION)
     const library = (await made.cloudRequest('GET', '/api/library', undefined)) as {
       songs: { id: number; title: string }[]
       playlists: { id: number; lastPlayedAt: string | null }[]
@@ -406,7 +406,7 @@ describe('/api/cloud/uids', () => {
       { ...SNAPSHOT, soundMap: { key: mapKey, size: 60 } },
       { [mapKey]: { places: [[`audio/${'a'.repeat(64)}.m4a`, 2500, 7500]] } },
     )
-    await made.session.saveSession(SESSION)
+    await made.store.write(CLOUD_SESSION_KEY, SESSION)
     const library = (await made.cloudRequest('GET', '/api/library', undefined)) as {
       songs: { id: number; title: string }[]
     }
@@ -421,7 +421,7 @@ describe('/api/cloud/uids', () => {
     const oldMap = `lyrics/${'e'.repeat(64)}.map`
     const newMap = `lyrics/${'f'.repeat(64)}.map`
     const made = device(undefined, undefined, { ...SNAPSHOT, soundMap: { key: oldMap, size: 60 } })
-    await made.session.saveSession(SESSION)
+    await made.store.write(CLOUD_SESSION_KEY, SESSION)
     const library = (await made.cloudRequest('GET', '/api/library', undefined)) as {
       songs: { id: number; title: string }[]
     }
@@ -465,7 +465,7 @@ describe('/api/cloud/uids', () => {
     // Ids are handed out as the snapshot arrives, the same on every device.
     const { a, mix } = await signedIn()
     const fresh = device()
-    await fresh.session.saveSession(SESSION)
+    await fresh.store.write(CLOUD_SESSION_KEY, SESSION)
     expect(await fresh.cloudRequest('GET', `/api/playlists/${mix}/songs`, undefined)).toEqual({
       playlistId: mix,
       songIds: [a],

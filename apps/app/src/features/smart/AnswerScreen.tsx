@@ -27,7 +27,7 @@ import type { ListSource } from '../lists/lists.model'
 import { PlaylistCover } from '../playlists/PlaylistCover'
 import { useFlyToUpNext } from '../queue/useFlyToUpNext'
 import { changeAnswer, editAnswer, reorderAnswer, useKeptAnswer } from './answers.store'
-import { useSaveAnswer } from './useAnswerLead'
+import { saveAnswerLabel, useSaveAnswer } from './useAnswerLead'
 import { AskedLabel } from './AskedLabel'
 import { ChangeIt } from './ChangeIt'
 import { answerSongs, describeNotes, parts } from './smart.model'
@@ -185,17 +185,21 @@ export function AnswerView({
             title={result.understanding.name}
             testID="answer-more"
             menuTestID="answer-menu"
-            items={[
-              ...listActions,
-              {
-                key: 'save',
-                label: saving ? 'Saving…' : 'Save as playlist',
-                icon: <ListMusic tone="textSecondary" />,
-                disabled: ids.length === 0 || saving,
-                apart: true,
-                onPress: () => void save(),
-              },
-            ]}
+            items={
+              saved !== null
+                ? listActions
+                : [
+                    ...listActions,
+                    {
+                      key: 'save',
+                      label: saving ? 'Saving…' : 'Save as playlist',
+                      icon: <ListMusic tone="textSecondary" />,
+                      disabled: ids.length === 0 || saving,
+                      apart: true,
+                      onPress: () => void save(),
+                    },
+                  ]
+            }
           />
         </>
       }
@@ -283,9 +287,7 @@ export function AnswerView({
             // concert's whole name on it ran the row off the screen.
             <Button
               label={saved !== null ? 'Saved' : saving ? 'Saving…' : 'Save'}
-              accessibilityLabel={
-                saved !== null ? `Saved “${saved}”` : `Save as “${result.understanding.name}”`
-              }
+              accessibilityLabel={saveAnswerLabel(result.understanding.name, saving, saved)}
               icon={<ListMusic tone="onAccent" />}
               variant="primary"
               disabled={ids.length === 0 || saving || saved !== null}

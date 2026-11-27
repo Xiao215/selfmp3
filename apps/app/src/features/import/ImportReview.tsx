@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { StyleSheet } from 'react-native-unistyles'
 import { Redirect } from 'expo-router'
-import { space, type, type Review, type ServerConnection } from '@selfmp3/client'
+import { radius, space, type, type Review, type ServerConnection } from '@selfmp3/client'
 import { plural } from '@selfmp3/shared'
 import { useLayoutFlags } from '../../shell/useLayout'
 import { canListenHere } from '../../ports/listen'
@@ -46,7 +46,7 @@ import { useGuide } from '../guide/useGuide'
  * row turns its title, artist and album into fields with its bar opening under
  * it.
  *
- * The rows are ReviewRows.tsx's, which a search's songs on Import share.
+ * The rows are ReviewRows.tsx's, which a search's songs (ImportSearch.tsx) share.
  *
  * A page of its own rather than a state of Import, because the review lives in
  * the draft (importDraft.store.ts), which outlives either page and the page's
@@ -245,7 +245,7 @@ function Mosaic({ review }: { review: Review }): ReactNode {
   const covers = mosaicCovers(review)
   const name = reviewName(review)
   if (covers.length < 4) {
-    return <Cover uri={covers[0] ?? null} title={name} size={64} radius={14} />
+    return <Cover uri={covers[0] ?? null} title={name} size={64} radius={radius.row} />
   }
   return (
     <View style={styles.mosaic}>
@@ -276,7 +276,7 @@ const styles = StyleSheet.create(theme => ({
     height: 64,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    borderRadius: 14,
+    borderRadius: radius.row,
     overflow: 'hidden',
     backgroundColor: theme.colors.surface2,
   },

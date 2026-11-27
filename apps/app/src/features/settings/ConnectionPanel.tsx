@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Linking, Text } from 'react-native'
 import { StyleSheet } from 'react-native-unistyles'
 import { useRouter } from 'expo-router'
-import { useLibrary, useRemoveServerGrant, useServerGrants } from '@selfmp3/client'
+import { failureText, useLibrary, useRemoveServerGrant, useServerGrants } from '@selfmp3/client'
 import { useConnection } from '../../connection/ConnectionProvider'
 import { useAskBucketAgain } from '../../connection/useDoormanTrouble'
 import { sharedServerUrl } from '../../ports/sharedServerUrl'
@@ -185,7 +185,6 @@ function withoutScheme(address: string): string {
 function Computers(): ReactNode {
   const grants = useServerGrants()
   const remove = useRemoveServerGrant()
-  const failed = remove.error
   const list = grants.data?.grants
   if (!list || list.length === 0) {
     return (
@@ -208,11 +207,12 @@ function Computers(): ReactNode {
     <>
       {list.map(grant => {
         const row = computerRow(grant)
+        const grantFailed = remove.isError && remove.variables === grant.id
         return (
           <Row
             key={grant.id}
             label={row.label}
-            hint={failed ? failed.message : row.hint}
+            hint={grantFailed ? failureText('Couldn’t remove it', remove.error) : row.hint}
             last={grant.id === list.at(-1)?.id}
           >
             <Button
@@ -220,7 +220,7 @@ function Computers(): ReactNode {
               variant="text"
               disabled={remove.isPending}
               onPress={() => remove.mutate(grant.id)}
-              testID="cloud-computer-remove"
+              testID={`cloud-computer-remove-${grant.id}`}
             />
           </Row>
         )

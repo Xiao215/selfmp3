@@ -1,9 +1,9 @@
 /*
  * A frame without `allow-same-origin` throws on the first touch of its
- * storage — `localStorage`, `sessionStorage`, `document.cookie` — and YouTube's
- * scripts touch them, BotGuard among them. Each is given one that keeps
- * nothing past the frame: there is nothing here worth keeping, and nothing of
- * the page's to reach.
+ * storage — `localStorage`, `sessionStorage`, `document.cookie` — and
+ * youtubei.js and YouTube's player script touch them. Each is given one that
+ * keeps nothing past the frame: there is nothing here worth keeping, and
+ * nothing of the page's to reach.
  */
 function memoryStorage(): Storage {
   const items = new Map<string, string>()

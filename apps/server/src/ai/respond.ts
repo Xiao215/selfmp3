@@ -161,8 +161,6 @@ interface Made {
   card: AskCard | null
   /** What is wrong, for the model on its first try. */
   problems: string[]
-  /** What is short, said under the card once the reply is accepted as it is. */
-  notes: string[]
 }
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
@@ -198,10 +196,9 @@ function checked(
   expect: Expect | null | undefined,
   context: Responding,
   label: string,
-): { songs: Song[]; problems: string[]; notes: string[] } {
+): { songs: Song[]; problems: string[] } {
   const problems: string[] = []
-  const notes: string[] = []
-  if (!expect) return { songs, problems, notes }
+  if (!expect) return { songs, problems }
   const library = context.deps.songs()
   const tags = context.deps.tags()
   const names = context.deps.artistNames?.() ?? NO_JOINS
@@ -289,7 +286,7 @@ function checked(
       songs = kept
     }
   }
-  return { songs, problems, notes }
+  return { songs, problems }
 }
 
 /** A scope's songs, or the error that it names nothing it may. */
@@ -373,7 +370,7 @@ function emptyReason(card: CardArg, meta: SetMeta, last: boolean): string | null
 function songsCard(context: Responding, card: CardArg, label: string): Made {
   if (!card.from) {
     if (card.kind === 'together') {
-      return { card: { kind: 'together', describe: null }, problems: [], notes: [] }
+      return { card: { kind: 'together', describe: null }, problems: [] }
     }
     return failed(
       label,
@@ -386,7 +383,7 @@ function songsCard(context: Responding, card: CardArg, label: string): Made {
   // After the song playing, it is not one of them; with nothing playing, "next" plays now.
   const steering = lead === 'next' && context.playing !== undefined
   const pool = steering ? all.filter(song => song.id !== context.playing?.id) : all
-  const { songs, problems, notes } = checked(pool.slice(0, MAX_PICKS), card.expect, context, label)
+  const { songs, problems } = checked(pool.slice(0, MAX_PICKS), card.expect, context, label)
   const reason = songs.length === 0 ? emptyReason(card, meta, context.last === true) : null
   if (songs.length === 0 && !reason) {
     problems.push(
@@ -402,7 +399,7 @@ function songsCard(context: Responding, card: CardArg, label: string): Made {
     ...(card.note && songs.length > 0 ? [card.note] : []),
     ...(songs.length === 0 && reason ? [reason] : []),
   ])
-  if (card.kind === 'together') return { card: { kind: 'together', describe }, problems, notes }
+  if (card.kind === 'together') return { card: { kind: 'together', describe }, problems }
   return {
     card: {
       kind: 'songs',
@@ -411,7 +408,6 @@ function songsCard(context: Responding, card: CardArg, label: string): Made {
       like: meta.like ?? null,
     },
     problems,
-    notes,
   }
 }
 
@@ -420,15 +416,14 @@ const NO_META: SetMeta = {}
 
 /** A card that could not be made: what is wrong, for the model, and the words shown instead. */
 function failed(label: string, problem: string, fallback: string): Made {
-  return { card: instead(fallback), problems: [`${label}: ${problem}`], notes: [] }
+  return { card: instead(fallback), problems: [`${label}: ${problem}`] }
 }
 
 async function make(context: Responding, card: CardArg, index: number): Promise<Made> {
   const label = `Card ${index + 1} (${card.kind})`
-  const made = (made: AskCard | null, problems: string[] = [], notes: string[] = []): Made => ({
+  const made = (made: AskCard | null, problems: string[] = []): Made => ({
     card: made,
     problems,
-    notes,
   })
   const fail = (problem: string, fallback: string): Made => failed(label, problem, fallback)
   const { deps, set, steps } = context
@@ -633,13 +628,11 @@ async function playlistCard(context: Responding, card: CardArg, label: string): 
         return {
           card: { kind: 'playlists', op: 'rename', names, newName: to, unknown },
           problems: [],
-          notes: [],
         }
       }
       return {
         card: { kind: 'playlists', op: 'delete', names, newName: null, unknown },
         problems: [],
-        notes: [],
       }
     }
     case 'add':
@@ -684,7 +677,7 @@ async function playlistCard(context: Responding, card: CardArg, label: string): 
         steps,
         within,
       )
-      return { card: answer, problems: [], notes: [] }
+      return { card: answer, problems: [] }
     }
     default:
       return problem(
@@ -730,7 +723,6 @@ function deleteSongsCard(context: Responding, card: CardArg, label: string): Mad
       playlists,
     },
     problems: [],
-    notes: [],
   }
 }
 
@@ -814,7 +806,6 @@ export async function respond(
       madeCards.push({
         card: null,
         problems: [`Card ${index + 1} (${card.kind}): ${said}`],
-        notes: [],
       })
     }
   }
@@ -856,6 +847,8 @@ export async function respond(
           !/^plays \d+ minutes, not the \d+ asked for\.$/.test(problem),
       )
       describe.notes.push(...said.filter(problem => !/^holds no songs/.test(problem)))
+    } else {
+      extra.push(...shortfall)
     }
   })
   // A list that came to nothing and says nothing of why is no answer: left out when others stand.

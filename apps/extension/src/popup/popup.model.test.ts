@@ -10,7 +10,6 @@ import {
   connectionLabel,
   connectionOf,
   countLabel,
-  hostOf,
   importLabel,
   jobForLink,
   listRequest,
@@ -334,11 +333,6 @@ describe('the words', () => {
       text: 'Waiting',
       fraction: null,
     })
-  })
-
-  it('writes the server as its host', () => {
-    expect(hostOf('https://mac-mini.tail1234.ts.net')).toBe('mac-mini.tail1234.ts.net')
-    expect(hostOf('http://localhost:4600')).toBe('localhost:4600')
   })
 })
 

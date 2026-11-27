@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod/v4'
 import { createLogger, type Logger } from '../logger.js'
+import { Gate } from '../util/gate.js'
 import { endpointLlm } from './fixtures/library.js'
 import {
   asksForText,
-  Gate,
   jsonSchemaOf,
   LlmError,
   openAiCompatible,

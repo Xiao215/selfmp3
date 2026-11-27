@@ -71,7 +71,9 @@ export function CoverRail({
   summary,
 }: ListProps & { onShuffle: () => void }): ReactNode {
   const { theme } = useUnistyles()
-  const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState<number | null>(null)
+  const open = hovered || focused !== null
   const [width] = useState(() => new Animated.Value(RAIL_WIDTH))
   const list = useRef<FlatList<ShareEntry>>(null)
   const [height, setHeight] = useState(0)
@@ -107,8 +109,8 @@ export function CoverRail({
         { width, backgroundColor: withAlpha(theme.colors.surface0, open ? 0.92 : 0.38) },
         open && styles.railOpen,
       ]}
-      onPointerEnter={() => setOpen(true)}
-      onPointerLeave={() => setOpen(false)}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
       testID="share-rail"
     >
       <View style={styles.railHead}>
@@ -142,8 +144,8 @@ export function CoverRail({
           <Press
             feedback="wash"
             onPress={() => onPick(index)}
-            onFocus={() => setOpen(true)}
-            onBlur={() => setOpen(false)}
+            onFocus={() => setFocused(index)}
+            onBlur={() => setFocused(now => (now === index ? null : now))}
             accessibilityRole="button"
             accessibilityLabel={item.song.title}
             accessibilityState={{ selected: index === shown }}

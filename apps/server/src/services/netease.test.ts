@@ -105,6 +105,23 @@ describe('withoutCredits', () => {
     )
     expect(withoutCredits('[00:00.00] 作词 : A\n[00:01.00] 作曲 : B')).toBe('')
   })
+
+  it('keeps untimed plain-text words while stripping leading and trailing credits', () => {
+    const plain = [
+      '作词 : 唐恬',
+      '作曲 : 钱雷',
+      '',
+      '都 是勇敢的',
+      'He said: go',
+      '',
+      '你额头的伤口',
+      '母带 : 周天澈',
+    ].join('\n')
+    expect(withoutCredits(plain)).toBe(
+      ['都 是勇敢的', 'He said: go', '', '你额头的伤口'].join('\n'),
+    )
+    expect(withoutCredits('作词 : A\n作曲 : B')).toBe('')
+  })
 })
 
 describe('NeteaseMusic', () => {

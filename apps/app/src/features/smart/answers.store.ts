@@ -104,7 +104,7 @@ export function keptAnswer(id: string): KeptAnswer | null {
 
 /** The songs of an answer as it is now, outside React: what Recently played keeps of it. */
 export function answerShowing(id: string): DescribeResult | null {
-  return answers.get(id)?.result ?? null
+  return keptAnswer(id)?.result ?? null
 }
 
 /**

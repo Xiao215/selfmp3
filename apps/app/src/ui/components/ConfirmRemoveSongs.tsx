@@ -16,11 +16,12 @@ import { Cover, CoverEdge } from './Cover'
  * the selection bar's and a song's ⋯ menu's are the same act, so they are the
  * same dialog doing the same things in the same order.
  *
- * On yes, the copies here go and the player lets go of the songs at once — the
- * one playing stops, and the next waits paused (`forgetSongs`) — rather than
- * after the server answers: the counts drawn from the library and the download
- * index have to lose them at the same moment, and music still playing from a
- * song you have just removed reads as the remove not having worked.
+ * On yes, the copies here go and the player lets go of the songs at once —
+ * moving on if the current song was one of them (playing or paused as it was,
+ * or stopping with nothing left, `forgetSongs`) — rather than after the server
+ * answers: the counts drawn from the library and the download index have to
+ * lose them at the same moment, and music still playing from a song you have
+ * just removed reads as the remove not having worked.
  */
 export function RemoveSongs({
   songs,

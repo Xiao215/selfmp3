@@ -141,6 +141,9 @@ export class PlaylistRepository {
   readonly #insertItem
   readonly #removeItem
   readonly #clearItems
+  readonly #placesOfSong
+  readonly #hasItem
+  readonly #takePlace
   readonly #insertSynced
   readonly #setUpdatedAt
   readonly #makeManual
@@ -256,6 +259,16 @@ export class PlaylistRepository {
       'DELETE FROM playlist_items WHERE playlist_id = ? AND song_id = ?',
     )
     this.#clearItems = db.prepare('DELETE FROM playlist_items WHERE playlist_id = ?')
+    this.#placesOfSong = db.prepare<[number], { playlist_id: number; uid: string }>(
+      `SELECT i.playlist_id, p.uid FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
+        WHERE i.song_id = ?`,
+    )
+    this.#hasItem = db.prepare<[number, number], { n: number }>(
+      'SELECT 1 AS n FROM playlist_items WHERE playlist_id = ? AND song_id = ?',
+    )
+    this.#takePlace = db.prepare(
+      'UPDATE playlist_items SET song_id = ? WHERE playlist_id = ? AND song_id = ?',
+    )
     this.#insertSynced = db.prepare(
       `INSERT INTO playlists (uid, name, description, kind, rules, pinned, created_at, updated_at)
        VALUES (@uid, @name, @description, @kind, @rules, @pinned, @createdAt, @createdAt)`,
@@ -652,21 +665,19 @@ export class PlaylistRepository {
 
   /** Append or insert songs, keeping positions dense and ordered. */
   add(playlistId: number, songIds: readonly number[], position?: number): void {
-    const run = this.#db.transaction(() => {
+    this.#db.transaction(() => {
       if (position === undefined) {
         let next = (this.#maxPosition.get(playlistId)?.max ?? -1) + 1
         for (const songId of songIds) this.#insertItem.run(playlistId, songId, next++)
-        return
+      } else {
+        // Inserting in the middle: rebuild the order rather than shuffling
+        // positions in place, which is simpler to reason about and cheap at
+        // playlist scale.
+        const existing = this.#items.all(playlistId).map(row => row.song_id)
+        this.#replaceItems(playlistId, insertedAt(existing, songIds, position))
       }
-
-      // Inserting in the middle: rebuild the order rather than shuffling
-      // positions in place, which is simpler to reason about and cheap at
-      // playlist scale.
-      const existing = this.#items.all(playlistId).map(row => row.song_id)
-      this.#replaceItems(playlistId, insertedAt(existing, songIds, position))
-    })
-    run()
-    this.#touch.run(playlistId)
+      this.#touch.run(playlistId)
+    })()
   }
 
   /**
@@ -675,33 +686,26 @@ export class PlaylistRepository {
    * uids of the playlists whose place it took.
    */
   givePlaces(fromId: number, intoId: number): string[] {
-    const places = this.#db
-      .prepare<[number], { playlist_id: number; uid: string }>(
-        `SELECT i.playlist_id, p.uid FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
-          WHERE i.song_id = ?`,
-      )
-      .all(fromId)
-    const has = this.#db.prepare<[number, number], { n: number }>(
-      'SELECT 1 AS n FROM playlist_items WHERE playlist_id = ? AND song_id = ?',
-    )
-    const take = this.#db.prepare(
-      'UPDATE playlist_items SET song_id = ? WHERE playlist_id = ? AND song_id = ?',
-    )
-    const taken: string[] = []
-    for (const place of places) {
-      if (has.get(place.playlist_id, intoId)) {
-        this.#removeItem.run(place.playlist_id, fromId)
-        continue
+    return this.#db.transaction(() => {
+      const places = this.#placesOfSong.all(fromId)
+      const taken: string[] = []
+      for (const place of places) {
+        if (this.#hasItem.get(place.playlist_id, intoId)) {
+          this.#removeItem.run(place.playlist_id, fromId)
+          continue
+        }
+        this.#takePlace.run(intoId, place.playlist_id, fromId)
+        taken.push(place.uid)
       }
-      take.run(intoId, place.playlist_id, fromId)
-      taken.push(place.uid)
-    }
-    return taken
+      return taken
+    })()
   }
 
   remove(playlistId: number, songId: number): void {
-    this.#removeItem.run(playlistId, songId)
-    this.#touch.run(playlistId)
+    this.#db.transaction(() => {
+      this.#removeItem.run(playlistId, songId)
+      this.#touch.run(playlistId)
+    })()
   }
 
   /**
@@ -715,11 +719,10 @@ export class PlaylistRepository {
     const run = this.#db.transaction((ids: readonly number[]) => {
       let affected = 0
       for (const songId of ids) affected += this.#removeItem.run(playlistId, songId).changes
+      this.#touch.run(playlistId)
       return affected
     })
-    const affected = run([...new Set(songIds)])
-    this.#touch.run(playlistId)
-    return affected
+    return run([...new Set(songIds)])
   }
   /**
    * Songs taken out by hand. Taking out the last of a kept playlist's songs
@@ -754,16 +757,15 @@ export class PlaylistRepository {
    * and stored nothing.
    */
   reorder(playlistId: number, songIds: readonly number[]): void {
-    const playlist = this.byId(playlistId)
-    const run = this.#db.transaction(() => {
+    this.#db.transaction(() => {
+      const playlist = this.byId(playlistId)
       const existing =
         playlist && playlist.kind === 'live'
           ? this.songIds(playlist)
           : this.#items.all(playlistId).map(row => row.song_id)
       this.#replaceItems(playlistId, reordered(existing, songIds))
-    })
-    run()
-    this.#touch.run(playlistId)
+      this.#touch.run(playlistId)
+    })()
   }
 
   /** The playlist's own items, all of them, in this order. Caller wraps this in a transaction. */

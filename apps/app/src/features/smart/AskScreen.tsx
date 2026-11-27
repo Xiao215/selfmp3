@@ -14,11 +14,11 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import Reanimated, {
   Easing,
   FadeInRight,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { useLocalSearchParams, useNavigation } from 'expo-router'
 import type { NativeStackNavigationProp } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -548,21 +548,38 @@ function usePushedPage(list: TurnList | null, width: number, reduced: boolean) {
   const pushed = useSharedValue(0)
   // The list last open, drawn while it slides off once let go.
   const [shown, setShown] = useState(list)
+  const drawnId = useRef<string | null>(list?.id ?? null)
   if (list && list !== shown) setShown(list)
+  if (!list && reduced && shown !== null) setShown(null)
+  const clearShown = useCallback(() => {
+    drawnId.current = null
+    setShown(null)
+  }, [])
   useEffect(() => {
     if (list) {
-      // Opened again while still sliding off: it is laid out already, so back it comes.
-      if (pushed.get() > 0) pushed.set(withTiming(1, PAGE_TIMING))
+      const same = list.id === drawnId.current
+      drawnId.current = list.id
+      if (reduced) {
+        pushed.set(1)
+      } else if (pushed.get() > 0) {
+        // Reopened while still sliding off: it is laid out already, so back it comes.
+        // A different list mounts fresh (`key={page.id}`) and slides in once `arrived` fires.
+        if (same) pushed.set(withTiming(1, PAGE_TIMING))
+        else if (pushed.get() < 1) pushed.set(0)
+      }
+      return
+    }
+    if (reduced) {
+      drawnId.current = null
+      pushed.set(0)
       return
     }
     pushed.set(
-      reduced
-        ? 0
-        : withTiming(0, PAGE_TIMING, done => {
-            if (done) runOnJS(setShown)(null)
-          }),
+      withTiming(0, PAGE_TIMING, done => {
+        if (done) scheduleOnRN(clearShown)
+      }),
     )
-  }, [list, reduced, pushed])
+  }, [list, reduced, pushed, clearShown])
   const arrived = useCallback(() => {
     if (list) pushed.set(reduced ? 1 : withTiming(1, PAGE_TIMING))
   }, [list, reduced, pushed])

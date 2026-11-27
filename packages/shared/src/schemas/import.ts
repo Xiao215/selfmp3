@@ -479,10 +479,15 @@ export type ToolStatus = z.infer<typeof ToolStatusSchema>
 
 /** What Pause all, Resume all, Retry all, Remove all and Clear answer: how many jobs each moved. */
 export const ImportsPausedSchema = z.object({ paused: z.number().int().nonnegative() })
+export type ImportsPaused = z.infer<typeof ImportsPausedSchema>
 export const ImportsResumedSchema = z.object({ resumed: z.number().int().nonnegative() })
+export type ImportsResumed = z.infer<typeof ImportsResumedSchema>
 export const ImportsRetriedSchema = z.object({ retried: z.number().int().nonnegative() })
+export type ImportsRetried = z.infer<typeof ImportsRetriedSchema>
 export const ImportsRemovedSchema = z.object({ removed: z.number().int().nonnegative() })
+export type ImportsRemoved = z.infer<typeof ImportsRemovedSchema>
 export const ImportsClearedSchema = z.object({ cleared: z.number().int().nonnegative() })
+export type ImportsCleared = z.infer<typeof ImportsClearedSchema>
 
 /** The colour of a review song's cover, read by the server (services/previewCoverTone.ts). */
 export const ImportCoverToneSchema = z.object({

@@ -22,7 +22,7 @@ import { Button } from '../../ui/components/Button'
 import { Press } from '../../ui/components/Press'
 import { StatusLine } from '../../ui/components/StatusLine'
 import { AddingToRoom } from '../room/RoomPicks'
-import { AnswerBody, TAKES_KEYS } from './AnswerBody'
+import { AnswerBody, cardTakesKeys } from './AnswerBody'
 import { AnswerActions } from './AnswerParts'
 import type { AnswerKeys } from './answerKeys'
 import { askKept } from './askKept'
@@ -251,9 +251,7 @@ export const ThreadTurn = memo(function ThreadTurn({
   // Done with when every review in it is: only the newest answer's keys work, and only while one is open.
   const settled =
     data !== undefined &&
-    data.cards.every(
-      (card, index) => !TAKES_KEYS.has(card.kind) || turn.outcomes[index] !== undefined,
-    )
+    data.cards.every((card, index) => !cardTakesKeys(card) || turn.outcomes[index] !== undefined)
   useEffect(() => {
     if (!onKeys || settled) return undefined
     return () => onKeys(null)

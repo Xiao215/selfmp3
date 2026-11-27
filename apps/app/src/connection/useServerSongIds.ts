@@ -25,6 +25,7 @@ import { noServer } from './via'
  */
 export function useServerSongIds(via: ServerConnection | undefined): SongIdTranslation {
   const baseUrl = via?.baseUrl
+  const token = via?.token ?? null
 
   const mine = useQuery({
     queryKey: queryKeys.cloudUids('device'),
@@ -33,7 +34,7 @@ export function useServerSongIds(via: ServerConnection | undefined): SongIdTrans
     staleTime: STALE.minute,
   })
   const theirs = useQuery({
-    queryKey: queryKeys.cloudUids('via-server', baseUrl),
+    queryKey: [...queryKeys.cloudUids('via-server', baseUrl), token],
     queryFn: () => (via ? apiFor(via).cloudUids() : noServer()),
     enabled: via !== undefined,
     retry: false,

@@ -35,13 +35,11 @@ export function PlaylistsAnswer({
   const found = answer.names.flatMap(
     name => library?.playlists.filter(playlist => playlist.name === name) ?? [],
   )
-  const [ticked, setTicked] = useState<ReadonlySet<number>>(
-    () => new Set(found.map(playlist => playlist.id)),
-  )
+  const [unticked, setUnticked] = useState<ReadonlySet<number>>(() => new Set())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const renaming = answer.op === 'rename'
-  const chosen = found.filter(playlist => ticked.has(playlist.id))
+  const chosen = found.filter(playlist => !unticked.has(playlist.id))
   const refresh = (): Promise<void> =>
     queryClient.invalidateQueries({ queryKey: queryKeys.library })
 
@@ -115,7 +113,7 @@ export function PlaylistsAnswer({
   }
 
   const toggle = (id: number): void =>
-    setTicked(current => {
+    setUnticked(current => {
       const next = new Set(current)
       if (next.has(id)) next.delete(id)
       else next.add(id)
@@ -132,7 +130,7 @@ export function PlaylistsAnswer({
             : 'Delete these playlists?'}
       </AnswerHead>
       {(renaming ? found.slice(0, 1) : found).map(playlist => {
-        const on = ticked.has(playlist.id)
+        const on = !unticked.has(playlist.id)
         const meta = [
           plural(playlist.songCount, 'song', 'songs'),
           isLive(playlist) ? FOLLOWS_LABEL : null,

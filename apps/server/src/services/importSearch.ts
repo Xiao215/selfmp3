@@ -1,7 +1,7 @@
 import { cleanTitle, youtubeNames, type ImportPreviewItem } from '@selfmp3/shared'
 import { HttpError } from '../http/errors.js'
 import { alreadyHave, libraryIndex } from './alreadyHave.js'
-import { have, inQueue, waitingToUpload } from './importPreview.js'
+import { fromNetease, fromYouTube, have, inQueue, waitingToUpload } from './importPreview.js'
 import type { SongRepository } from '../repositories/songs.js'
 import type { CloudRepository } from '../repositories/cloud.js'
 import type { ImportRepository } from '../repositories/imports.js'
@@ -153,53 +153,19 @@ function surely(
   return best?.sure ? best.track : undefined
 }
 
-/** Only on YouTube: downloaded from there, with nothing else to choose. */
-const fromYouTube = (track: ProbedTrack): Row => ({
-  ...track,
-  source: 'youtube',
-  netease: null,
-  youtube: null,
-})
-
-/**
- * Only on 网易云: from there when it gives the whole song, and otherwise
- * looked for on YouTube by its name, as a 网易云 list's VIP songs are.
- */
-const fromNetease = (song: NeteaseTrack): Row =>
-  song.free
-    ? {
-        ...named(song),
-        url: song.url,
-        source: 'netease',
-        netease: { url: song.url, free: true },
-        youtube: null,
-      }
-    : {
-        ...named(song),
-        url: '',
-        source: 'youtube',
-        netease: { url: song.url, free: false },
-        youtube: { url: null, match: 'looking' },
-      }
-
 /**
  * On both: named as 网易云 names it, as a 网易云 list's songs are, and from
  * 网易云 when it gives the whole song, else from YouTube. The other stays a
  * choice on the open row.
  */
 const fromBoth = (song: NeteaseTrack, answer: ProbedTrack): Row => ({
-  ...named(song),
+  title: song.title,
+  artist: song.artist,
+  album: song.album,
+  duration: song.duration,
   thumbnail: song.thumbnail ?? answer.thumbnail,
   url: song.free ? song.url : answer.url,
   source: song.free ? 'netease' : 'youtube',
   netease: { url: song.url, free: song.free },
   youtube: { url: answer.url, match: 'sure', found: youtubeNames(answer) },
-})
-
-const named = (song: NeteaseTrack) => ({
-  title: song.title,
-  artist: song.artist,
-  album: song.album,
-  duration: song.duration,
-  thumbnail: song.thumbnail,
 })

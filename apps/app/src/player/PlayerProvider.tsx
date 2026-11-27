@@ -203,8 +203,8 @@ export interface PlayerApi {
   restoreRest: (before: QueueState) => void
   /**
    * Songs that have just left the library: out of the queue, and if one of them
-   * is playing, the music stops — the next song waits, paused, or with none
-   * after it nothing is left playing.
+   * is the current song, the next song takes its place playing or paused as
+   * this one was — or with none after it, playback stops and nothing is left.
    */
   forgetSongs: (songIds: readonly number[]) => void
   /** When the sleep timer stops playback, or null when none is set. */
@@ -1304,12 +1304,19 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactNode
         engine.refreshLookahead?.()
         return
       }
-      // The song playing has gone. Whatever takes its place waits to be asked for.
-      halt()
-      if (next.index >= 0) loadIndex(next, false)
-      else engine.refreshLookahead?.()
+      // The current song has gone: the next takes its place playing or paused
+      // as this one was, or with nothing left the music stops.
+      const wasPlaying = soundOn()
+      freshRun(next.items[next.index])
+      if (next.index >= 0) {
+        if (!wasPlaying) halt()
+        loadIndex(next, wasPlaying)
+      } else {
+        halt()
+        engine.refreshLookahead?.()
+      }
     },
-    [engine, loadIndex, commitQueue, halt],
+    [engine, loadIndex, commitQueue, halt, soundOn, freshRun],
   )
 
   /*

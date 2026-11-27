@@ -1,4 +1,5 @@
 import {
+  DOORMAN_PATHS,
   ROOM_IDLE_MS,
   RoomJoinedSchema,
   RoomStateSchema,
@@ -217,6 +218,33 @@ describe('songs a friend brings', () => {
     expect((await act(s, mia, { type: 'add', song: song('x') }, s.host)).status).toBe(403)
     const ana = await join(s, 'Ana')
     expect((await act(s, ana, { type: 'add', song: song('x') }, s.friend)).status).toBe(403)
+  })
+
+  it('need a live session of the member’s own to put songs on a shelf, and none to clear it', async () => {
+    const s = await setup()
+    const mia = await join(s, 'Mia', s.friend)
+    const ana = await join(s, 'Ana')
+    const shelf = { type: 'shelf', shelf: { name: 'Mia’s', songs: [song('x')] } }
+
+    expect((await act(s, mia, shelf)).status).toBe(401)
+    // Another member's session on Mia's token would lend Mia's bucket without Mia's session.
+    expect((await act(s, mia, shelf, s.host)).status).toBe(403)
+    expect((await act(s, ana, shelf, s.friend)).status).toBe(403)
+
+    const placed = await state(await act(s, mia, shelf, s.friend))
+    expect(placed.shelves).toHaveLength(1)
+    const picked = await state(
+      await act(s, ana, { type: 'fromShelf', member: mia.member, index: 0 }),
+    )
+    expect(await (await file(s, ana, picked.entries[0]?.id ?? '')).text()).toBe('0123456789')
+
+    // Clearing the shelf lends nothing, so it works even after signing out; putting one back does not.
+    expect((await s.h.call(DOORMAN_PATHS.signOut, { method: 'POST', token: s.friend })).ok).toBe(
+      true,
+    )
+    const cleared = await state(await act(s, mia, { type: 'shelf', shelf: null }))
+    expect(cleared.shelves).toEqual([])
+    expect((await act(s, mia, shelf, s.friend)).status).toBe(401)
   })
 
   it('lend nothing to anyone outside the room, nor a file the song does not name', async () => {
@@ -448,6 +476,20 @@ describe('how the room’s songs sound', () => {
       await (await s.h.call(`/v1/rooms/${s.room.code}?t=${mia.token}`)).json(),
     )
     expect(seen).not.toContain(VECTOR)
+  })
+
+  it('does not lock the room’s model on an upload that matched none of the member’s songs', async () => {
+    const s = await setup()
+    const mia = await join(s, 'Mia', s.friend)
+    await state(await act(s, mia, { type: 'add', song: song('x') }, s.friend))
+    const empty = await s.h.call(`/v1/rooms/${s.room.code}/vectors?t=${mia.token}`, {
+      json: { model: 'wrong-model', vectors: { [OTHER]: VECTOR } },
+    })
+    expect(await empty.json()).toEqual({ kept: 0 })
+    const valid = await s.h.call(`/v1/rooms/${s.room.code}/vectors?t=${mia.token}`, {
+      json: { model: 'clamp3-saas-1', vectors: { [AUDIO]: VECTOR } },
+    })
+    expect(await valid.json()).toEqual({ kept: 1 })
   })
 })
 

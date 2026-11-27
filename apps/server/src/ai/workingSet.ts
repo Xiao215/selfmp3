@@ -512,11 +512,6 @@ export class WorkingSet {
     return [...this.#used].slice(0, ASK_FROM_MAX)
   }
 
-  /** The names of the sets there are. */
-  names(): string[] {
-    return [...this.#sets.keys()]
-  }
-
   /** The sets there are, each with how many songs, for a prompt. */
   listing(): string[] {
     return [...this.#sets].map(
@@ -526,10 +521,6 @@ export class WorkingSet {
           ? ` (“${set.songs[0].title}” · ${set.songs[0].artist || '-'})`
           : ''),
     )
-  }
-
-  has(name: string): boolean {
-    return this.#sets.has(name)
   }
 
   /** A set's songs, in order; an error the model reads when there is no such set. */

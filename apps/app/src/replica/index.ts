@@ -1,6 +1,5 @@
 import { DOORMAN_PATHS } from '@selfmp3/shared'
 import { createCloudLibrary, createCloudRoutes, createCloudSession } from '@selfmp3/replica'
-import { moveOldCrossfade } from '../player/crossfadePref'
 import { cloudPlatform } from '../ports/cloudPlatform'
 
 /**
@@ -14,8 +13,6 @@ import { cloudPlatform } from '../ports/cloudPlatform'
 export const session = createCloudSession(cloudPlatform)
 export const library = createCloudLibrary(cloudPlatform, session)
 export const { cloudRequest } = createCloudRoutes(cloudPlatform, session, library)
-
-void moveOldCrossfade(cloudPlatform.store)
 
 // A sign-out the doorman could not hear is said again whenever it may be
 // reachable: the session would otherwise go on working until it ran out.

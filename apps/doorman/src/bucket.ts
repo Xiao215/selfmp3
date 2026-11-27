@@ -1,4 +1,9 @@
-import { bucketUnreachable, classifyBucketRefusal, type BucketRefusalKind } from '@selfmp3/shared'
+import {
+  bucketUnreachable,
+  classifyBucketRefusal,
+  stripScheme,
+  type BucketRefusalKind,
+} from '@selfmp3/shared'
 import { AwsV4Signer } from 'aws4fetch'
 import { fromUtf8, sha256Hex, utf8 } from './encoding.js'
 import { discard, readBytes } from './http.js'
@@ -125,7 +130,7 @@ export class Bucket {
   constructor(target: BucketTarget, deps: BucketDeps) {
     this.#target = target
     this.#deps = deps
-    this.#host = target.endpoint.replace(/^https?:\/\//, '')
+    this.#host = stripScheme(target.endpoint)
     this.#root = target.prefix ? `${target.prefix}/` : ''
   }
 

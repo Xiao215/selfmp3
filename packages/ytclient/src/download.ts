@@ -6,7 +6,7 @@
  */
 import { Innertube, Platform } from 'youtubei.js/web.bundle'
 import { isRateLimited, messageOf, youtubeAddressOf } from '@selfmp3/shared'
-import { createPoMinter, type PoMinter } from './poToken.js'
+import { createPoMinter, type Minter } from './poToken.js'
 import type { VideoFacts } from './keptSongs.js'
 import type { YtFetch } from './transport.js'
 
@@ -68,7 +68,7 @@ export interface YtSession {
   readonly fetch: YtFetch
   readonly visitorData: string
   /** Null for a session opened without one, to see what YouTube does then. */
-  readonly minter: Pick<PoMinter, 'mint'> | null
+  readonly minter: Minter | null
   /**
    * Whether the player requests go signed in, as far as YouTube's answers
    * have said. The page cannot see the extension's option, so it learns it
@@ -115,7 +115,7 @@ export async function createSession(
    * sandbox frame asks the page for them, since BotGuard does not attest a
    * frame with no origin of its own (sandbox/frame.ts).
    */
-  options: { poToken?: boolean; minter?: Pick<PoMinter, 'mint'> } = {},
+  options: { poToken?: boolean; minter?: Minter } = {},
 ): Promise<YtSession> {
   Platform.shim.eval = data => {
     // eslint-disable-next-line @typescript-eslint/no-implied-eval -- running YouTube's player is the point.
@@ -236,11 +236,10 @@ export async function downloadAudio(
     for (let tries = 0; tries < TRIES_PER_CLIENT; tries++) {
       options.signal?.throwIfAborted()
       try {
-        // Bound to this video, and handed to both places youtubei.js reads one
-        // from: the player request, and the `pot` the player puts on each link.
+        // Bound to this video, and handed to both places YouTube checks one:
+        // the player request, and `pot` on the deciphered media URL (without
+        // mutating `session.innertube.session.player`, which concurrent calls share).
         const poToken = session.minter ? await session.minter.mint(videoId) : undefined
-        const player = session.innertube.session.player
-        if (player) player.po_token = poToken
         const info = await session.innertube.getBasicInfo(videoId, {
           client,
           ...(poToken ? { po_token: poToken } : {}),
@@ -252,8 +251,16 @@ export async function downloadAudio(
           break
         }
         const format = info.chooseFormat({ type: 'audio', quality: 'best', format: 'mp4' })
-        const url = await format.decipher(player)
-        if (!url) throw new GiveUp('no link to decipher (the client may answer in SABR only)')
+        const rawUrl = await format.decipher(session.innertube.session.player)
+        if (!rawUrl) throw new GiveUp('no link to decipher (the client may answer in SABR only)')
+        let url = rawUrl
+        if (poToken) {
+          const deciphered = new URL(rawUrl)
+          if (deciphered.searchParams.get('sabr') !== '1') {
+            deciphered.searchParams.set('pot', poToken)
+            url = deciphered.toString()
+          }
+        }
         const total = Number(format.content_length ?? 0)
         if (!total) throw new GiveUp('the format does not say how long it is')
         if (file?.bytes.length !== total) file = { bytes: new Uint8Array(total), received: 0 }

@@ -354,9 +354,23 @@ describe('keeping songs where they stream from the bucket', () => {
 })
 
 describe('songs leaving the library', () => {
-  it('stops on the next song, paused, when the playing song is removed', async () => {
+  it('plays the next song when the playing song is removed while playing', async () => {
     await draw()
     await act(() => api.playFrom(SONGS, 1))
+    mockEngine.state = { ...IDLE, playing: true }
+    mockEngine.load.mockClear()
+
+    await act(() => api.forgetSongs([2]))
+
+    expect(mockEngine.pause).not.toHaveBeenCalled()
+    expect([...api.queue.items]).toEqual([1, 3, 4])
+    expect(api.current?.id).toBe(3)
+    expect(mockEngine.load).toHaveBeenLastCalledWith(3, { autoplay: true })
+  })
+
+  it('waits on the next song, paused, when the current song is removed while paused', async () => {
+    await draw()
+    await act(() => api.playFrom(SONGS, 1, { autoplay: false }))
     mockEngine.load.mockClear()
 
     await act(() => api.forgetSongs([2]))
@@ -367,15 +381,17 @@ describe('songs leaving the library', () => {
     expect(mockEngine.load).toHaveBeenLastCalledWith(3, { autoplay: false })
   })
 
-  it('leaves nothing to play when the removed song was the last', async () => {
+  it('leaves nothing to play when the removed song was the last, even while playing', async () => {
     await draw()
     await act(() => api.playFrom([1, 2], 1))
+    mockEngine.state = { ...IDLE, playing: true }
 
     await act(() => api.forgetSongs([2]))
 
     expect(mockEngine.pause).toHaveBeenCalled()
     expect(api.current).toBeNull()
     // Play/pause has nothing to start again: not the removed song the engine still holds.
+    mockEngine.state = IDLE
     mockEngine.play.mockClear()
     await act(() => api.toggle())
     expect(mockEngine.play).not.toHaveBeenCalled()
@@ -715,12 +731,13 @@ describe('a run of songs that will not play', () => {
 })
 
 describe('songs deleted on another device', () => {
-  it('stops the song playing when the library no longer has it, and takes them out of Up next', async () => {
+  it('moves on playing when the library loses the playing song, and stays paused when paused', async () => {
     const view = await draw()
     await act(() => api.playFrom(SONGS, 0))
+    mockEngine.state = { ...IDLE, playing: true }
     mockEngine.load.mockClear()
 
-    // The library comes back without songs 1 and 4.
+    // The library comes back without songs 1 and 4 while song 1 was playing.
     mockLibrary.songs = [2, 3].map(song)
     await view.rerender(
       <QueryClientProvider client={new QueryClient()}>
@@ -730,12 +747,28 @@ describe('songs deleted on another device', () => {
       </QueryClientProvider>,
     )
 
-    expect(mockEngine.pause).toHaveBeenCalled()
+    expect(mockEngine.pause).not.toHaveBeenCalled()
     expect([...api.queue.items]).toEqual([2, 3])
-    expect(mockEngine.load).toHaveBeenLastCalledWith(2, { autoplay: false })
-    // The music stopping by itself is said, or it reads as a fault.
+    expect(mockEngine.load).toHaveBeenLastCalledWith(2, { autoplay: true })
+    // Moving on by itself is said, or it reads as a fault.
     expect(currentToasts().map(toast => toast.say)).toContain(
       `“${song(1).title}” is no longer in your library`,
     )
+
+    // Paused when song 2 also leaves: song 3 waits paused.
+    mockEngine.state = IDLE
+    mockEngine.load.mockClear()
+    mockLibrary.songs = [3].map(song)
+    await view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <PlayerProvider>
+          <Probe />
+        </PlayerProvider>
+      </QueryClientProvider>,
+    )
+
+    expect(mockEngine.pause).toHaveBeenCalled()
+    expect([...api.queue.items]).toEqual([3])
+    expect(mockEngine.load).toHaveBeenLastCalledWith(3, { autoplay: false })
   })
 })

@@ -246,8 +246,8 @@ export function smartFeaturesFor(sources: {
 
 /**
  * The model, with every request counted for the admin page: by feature (a
- * task's first word: `ask-route` is Ask), how long it took, and whether it
- * failed. Counted, not logged: nothing of what was asked is kept.
+ * task's first word: `ask-agent` is Ask), how long it took, and whether it
+ * failed. Nothing of what was asked is kept here.
  */
 function counted(llm: Llm, metrics: Pick<ServerMetrics, 'count'>): Llm {
   return {

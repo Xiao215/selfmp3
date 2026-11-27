@@ -758,13 +758,16 @@ export function endedLine(state: RoomState, how: 'ended' | 'removed'): string {
  */
 function peopleOnce(state: RoomState): RoomMember[] {
   const you = youOf(state)
-  const latest = new Map<string, RoomMember>()
+  const kept: RoomMember[] = []
   for (const member of state.members) {
-    if (member.id !== state.you && member.name === you?.name) continue
-    latest.delete(member.name)
-    latest.set(member.name, member)
+    if (member.id !== state.you && member.left && member.name === you?.name) continue
+    const prior = kept.findIndex(
+      other => other.id !== state.you && other.left && other.name === member.name,
+    )
+    if (prior !== -1) kept.splice(prior, 1)
+    kept.push(member)
   }
-  return [...latest.values()]
+  return kept
 }
 
 function withNames(names: readonly string[], state: RoomState): string {

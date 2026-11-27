@@ -1,4 +1,4 @@
-import type { ImportJob, ImportQueue } from '@selfmp3/shared'
+import { DAY_MS, type ImportJob, type ImportQueue } from '@selfmp3/shared'
 import { z } from 'zod'
 import { badgeText, finished, noticeFor, stillGoing, type Batch } from './jobs.model.js'
 import type { KeyValueStore } from './store.js'
@@ -20,7 +20,7 @@ const AWAKE_POLL_MS = 2_000
 /** Chrome's smallest alarm, in minutes. */
 export const ALARM_MINUTES = 0.5
 /** A batch nothing has been heard about for this long is dropped. */
-const STALE_MS = 24 * 60 * 60_000
+const STALE_MS = DAY_MS
 /**
  * This many reads in a row failing ends the 2 s polling; the alarm carries on.
  *

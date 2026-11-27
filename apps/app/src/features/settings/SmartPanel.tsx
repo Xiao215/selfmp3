@@ -9,7 +9,7 @@ import { useServerSettings } from './useServerSettings'
 import { ServerAway } from '../../connection/ServerAway'
 import { Card, SettingsWaiting, Tile } from './SettingsParts'
 import { reachedConnection, viaKey } from '../../connection/via'
-import { textStyle, iconSize, space } from '@selfmp3/client'
+import { textStyle, iconSize, space, useSettings } from '@selfmp3/client'
 
 /**
  * Smart features (docs/features/ai.md), in Settings: one switch for all of
@@ -97,8 +97,9 @@ export function SmartTile(): ReactNode {
 
 /** How many things Ask remembers, once the server has said: the row into the page. */
 export function useAskNotesCount(): number | null {
-  const { settings } = useSmart()
-  return settings ? settings.smartNotes.length : null
+  const server = useServerApi()
+  const { data } = useSettings(server.api, server.via?.baseUrl ?? null)
+  return data ? data.smartNotes.length : null
 }
 
 /**
@@ -107,7 +108,11 @@ export function useAskNotesCount(): number | null {
  * Remove.
  */
 export function RememberedCard(): ReactNode {
-  const { server, settings, failed, retry, set } = useSmart()
+  const server = useServerApi()
+  const { settings, failed, retry, set } = useServerSettings(
+    server.api,
+    server.via?.baseUrl ?? null,
+  )
   const notes = settings?.smartNotes ?? []
   return (
     <Card>

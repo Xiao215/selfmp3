@@ -60,21 +60,24 @@ export function useMetadataSource(
   })
 
   /*
-   * The names are this device's own edit, like any other made on a cloud
-   * library: they show the moment the dialog closes and reach the bucket, and
-   * the server, from here. Only a cover goes to the server, which downloads it
-   * and puts it in the bucket — that one arrives with the server's next sync,
-   * so the cloud copy is marked stale for the look after it.
+   * The names are written to this device's copy so they show the moment the
+   * dialog closes, and to the server too so an immediate "Look again" searches
+   * with them and the file's tags stay in step. A cover is fetched by the
+   * server and put in the bucket, so the cloud copy is marked stale for it.
    */
   const serverApply = useMutation({
     mutationFn: async ({ artworkUrl, ...fields }: ApplyMetadata) => {
       if (!via) return noServer()
-      if (Object.keys(fields).length > 0) {
+      const hasFields = Object.keys(fields).length > 0
+      if (hasFields) {
         await patchHere.mutateAsync({ id: ownId, patch: fields })
       }
-      if (artworkUrl) {
-        await apiFor(via).applyMetadata(songId, { artworkUrl })
-        cloudLibrary.markCloudLibraryStale()
+      if (hasFields || artworkUrl) {
+        await apiFor(via).applyMetadata(songId, {
+          ...fields,
+          ...(artworkUrl ? { artworkUrl } : {}),
+        })
+        if (artworkUrl) cloudLibrary.markCloudLibraryStale()
       }
     },
     onSuccess: () => {

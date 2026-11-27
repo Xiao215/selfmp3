@@ -1,9 +1,11 @@
 import type fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import type { Request, Response } from 'express'
-import { fileEtag } from '@selfmp3/shared'
+import { codeOf, fileEtag } from '@selfmp3/shared'
 import { HttpError } from './errors.js'
 import { isFresh } from './range.js'
+
+const CLIENT_ABORT_CODES = new Set(['ECONNABORTED', 'EPIPE', 'ECONNRESET'])
 
 /**
  * A file the server keeps as an image — a cover, an artist's picture — sent
@@ -50,8 +52,12 @@ export async function sendStoredImage(
   }
 
   await new Promise<void>((resolve, reject) => {
-    res.sendFile(image.path, { dotfiles: 'allow', headers: caching }, error =>
-      error ? reject(error) : resolve(),
-    )
+    res.sendFile(image.path, { dotfiles: 'allow', headers: caching }, error => {
+      if (!error) return resolve()
+      if (req.destroyed || res.destroyed || CLIENT_ABORT_CODES.has(codeOf(error) ?? '')) {
+        return resolve()
+      }
+      reject(error)
+    })
   })
 }

@@ -1,4 +1,4 @@
-import { oklchToHex, roomFace } from '@selfmp3/client'
+import { darkPalette, oklchToHex, roomFace } from '@selfmp3/client'
 import { formatRoomCode, roomTitle, type RoomState } from '@selfmp3/shared'
 import { initialOf, isHost, peopleHere, playingRow } from './room.model'
 
@@ -63,7 +63,7 @@ export interface RoomActivity {
 const FACES = 3
 
 /** The cover's tone when the song has none: the app's own card. */
-const NO_TONE = '#2a2d36'
+const NO_TONE = darkPalette().surface3
 
 /** How far the start of a song may move before the Lock Screen is told: the clock's own jitter. */
 const START_SLACK_SECONDS = 1.5

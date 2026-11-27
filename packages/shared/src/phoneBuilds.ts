@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DEFAULT_APP_URL } from './cloud.js'
+import { DAY_MS } from './math.js'
 import { RELEASES_URL } from './releases.js'
 
 /**
@@ -51,7 +52,7 @@ export function isNewerBuild(latest: PhoneBuild | null, currentBuild: number): b
 }
 
 /** How long the app keeps quiet after saying a newer build is ready. */
-export const BUILD_ANNOUNCE_GAP_MS = 24 * 60 * 60 * 1000
+export const BUILD_ANNOUNCE_GAP_MS = DAY_MS
 
 /**
  * Whether the app should say, in a toast, that this newer build is ready: a

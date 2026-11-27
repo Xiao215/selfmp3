@@ -83,6 +83,7 @@ export async function download(
    */
   let resumeFrom = await sizeOf(part)
   const controller = new AbortController()
+  running.get(request.id)?.abort()
   running.set(request.id, controller)
 
   try {
@@ -180,7 +181,7 @@ export async function download(
     }
     throw error
   } finally {
-    running.delete(request.id)
+    if (running.get(request.id) === controller) running.delete(request.id)
   }
 }
 

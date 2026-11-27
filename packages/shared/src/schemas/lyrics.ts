@@ -16,11 +16,10 @@ export const LyricLineSchema = z.object({
 })
 export type LyricLine = z.infer<typeof LyricLineSchema>
 
-export const RomanizedLineSchema = LyricLineSchema.extend({
+const RomanizedLineSchema = LyricLineSchema.extend({
   /** Empty when the line needed no romanization (already Latin, or blank). */
   romanized: z.string(),
 })
-export type RomanizedLine = z.infer<typeof RomanizedLineSchema>
 
 /** What the song was detected as, which decides the romanization engine. */
 export const LyricsLanguageSchema = z.enum(['zh', 'ja', 'none'])

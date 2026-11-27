@@ -4,7 +4,7 @@ import { Animated, type StyleProp, type ViewStyle } from 'react-native'
 import { Easing, FadeInDown, ZoomIn } from 'react-native-reanimated'
 import { motion } from '@selfmp3/client'
 import { EASE_OUT_POINTS, MOVE_MS, STAGGER_MS } from '../../ui/motion.model'
-import { ease, nativeDriver, timing, useMotionReduced } from '../../ui/motion'
+import { ease, motionMs, nativeDriver, timing, useMotionReduced } from '../../ui/motion'
 
 /** How long a face's ring takes to spread and fade as they arrive. */
 const RING_MS = 900
@@ -97,7 +97,7 @@ export function LiveRing({ style }: { style: StyleProp<ViewStyle> }): ReactNode 
     const loop = Animated.loop(
       Animated.timing(spread, {
         toValue: 1,
-        duration: LIVE_MS,
+        duration: motionMs(LIVE_MS),
         easing: ease.out,
         useNativeDriver: nativeDriver,
       }),

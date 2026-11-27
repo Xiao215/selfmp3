@@ -120,7 +120,7 @@ export function snapshotChanged(before: WidgetSnapshot | null, after: WidgetSnap
     playingBefore.title !== playingAfter.title ||
     playingBefore.artist !== playingAfter.artist ||
     playingBefore.playing !== playingAfter.playing ||
-    playingBefore.cover.length !== playingAfter.cover.length
+    playingBefore.cover !== playingAfter.cover
   )
     return true
   if (playingAfter.playing) return Math.abs(playingBefore.endsAt - playingAfter.endsAt) > 5
@@ -129,7 +129,7 @@ export function snapshotChanged(before: WidgetSnapshot | null, after: WidgetSnap
 
 /**
  * The tiles as the widget would draw them, the same: names, colours, counts,
- * and whether each has its cover. Asked on every playhead tick, so a field
+ * and each tile's cover. Asked on every playhead tick, so a field
  * comparison rather than a string built of both lists each time.
  */
 function sameTiles(before: readonly WidgetTile[], after: readonly WidgetTile[]): boolean {
@@ -142,7 +142,7 @@ function sameTiles(before: readonly WidgetTile[], after: readonly WidgetTile[]):
       tile.name === other.name &&
       tile.fill === other.fill &&
       tile.songs === other.songs &&
-      tile.cover.length === other.cover.length
+      tile.cover === other.cover
     )
   })
 }

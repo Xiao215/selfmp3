@@ -78,6 +78,8 @@ export interface StreamProxy {
   use(session: StreamSession): void
   /** Ask the bucket again on the next request, though a refusal for the day is held: Try again. */
   release(): void
+  /** Stop any download still arriving and forget what was in `played`, when the folder is cleared. */
+  clear(): void
   /**
    * The answer to a request for `key`. `allowOrigin` is the origin the CORS
    * pair names — the caller's to decide, as for a file on disk (`protocol.ts`).
@@ -299,6 +301,13 @@ export function createStreamProxy({
       capped = null
     },
 
+    clear() {
+      for (const download of arriving.values()) download.abort()
+      arriving.clear()
+      askedAt.clear()
+      kept = null
+    },
+
     async serve(request, key, allowOrigin) {
       const answer = await (async () => {
         if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -391,7 +400,9 @@ class Arriving {
         }
         await writer.close()
         writer = null
-        if (this.received !== size) throw new Error('the song stopped short')
+        if (this.received !== size || this.#controller.signal.aborted) {
+          throw new Error('the song stopped short')
+        }
         await rename(part, join(dir, name))
         this.#done = true
         this.#notify()
@@ -414,7 +425,9 @@ class Arriving {
   }
 
   abort(): void {
+    this.#failed = true
     this.#controller.abort()
+    this.#notify()
   }
 
   /** Bytes `start` to `end`, inclusive: a 206 when a range was asked for, else the whole as a 200. */

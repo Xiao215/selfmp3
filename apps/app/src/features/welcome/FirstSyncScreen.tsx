@@ -18,6 +18,7 @@ import { useArt } from '../../offline/useArt'
 import { useConnection } from '../../connection/ConnectionProvider'
 import { useLayoutFlags } from '../../shell/useLayout'
 import { thisPlace } from '../../ports/place'
+import { prefs as prefStore } from '../../ports/prefs'
 import { Cover } from '../../ui/components/Cover'
 import { ToggleRow } from '../../ui/components/Toggle'
 import {
@@ -54,7 +55,7 @@ export function FirstSyncScreen(): ReactNode {
   const { wide } = useLayoutFlags()
   const { fromCloud, status } = useConnection()
   const library = useLibrary()
-  const { setPrefs } = useDownloads()
+  const { prefs: downloadPrefs, setPrefs } = useDownloads()
   const name = useCloudSession().data?.name ?? null
 
   /*
@@ -69,7 +70,11 @@ export function FirstSyncScreen(): ReactNode {
    * layout turns a signed-out device away to Welcome, and that moment must not
    * count as having seen it.
    */
-  const [keepAll, setKeepAll] = useState(() => keepEverySongByDefault(wide))
+  const [keepAll, setKeepAll] = useState(() =>
+    prefStore.get('downloads.prefs') !== null
+      ? downloadPrefs.autoOnWifi
+      : keepEverySongByDefault(wide),
+  )
   const answer = useRef(keepAll)
   useEffect(() => {
     answer.current = keepAll

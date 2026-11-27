@@ -33,18 +33,28 @@ interface TrackList {
 // Titles and artists are cleaned by packages/shared/src/titles.ts, which the
 // import path shares.
 
-/** "3:45" → 225, "1:02:03" → 3723, "225" → 225, "225000" (ms) → 225. */
-export function parseDurationValue(raw: string, unit: 'seconds' | 'ms' | 'auto' = 'auto'): number {
-  const text = raw.trim()
-  if (!text) return 0
-  const clock = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text)
-  if (clock) {
-    const [, a = '0', b = '0', c] = clock
-    return c === undefined
-      ? Number(a) * 60 + Number(b)
-      : Number(a) * 3600 + Number(b) * 60 + Number(c)
+/** "3:27" or "1:02:03" to seconds; null for anything else. */
+export function parseClockDuration(text: string): number | null {
+  const trimmed = text.trim()
+  if (!/^\d+(?::\d{2}){1,2}$/.test(trimmed)) return null
+  return trimmed.split(':').reduce((total, part) => total * 60 + Number(part), 0)
+}
+
+/** "3:45" → 225, "1:02:03" → 3723, "225" → 225, 225000 (ms) → 225. */
+export function parseDurationValue(
+  raw: string | number,
+  unit: 'seconds' | 'ms' | 'auto' = 'auto',
+): number {
+  let value: number
+  if (typeof raw === 'string') {
+    const text = raw.trim()
+    if (!text) return 0
+    const clock = parseClockDuration(text)
+    if (clock !== null) return clock
+    value = Number.parseFloat(text)
+  } else {
+    value = raw
   }
-  const value = Number.parseFloat(text)
   if (!Number.isFinite(value) || value < 0) return 0
   if (unit === 'ms') return Math.round(value / 1000)
   if (unit === 'seconds') return Math.round(value)

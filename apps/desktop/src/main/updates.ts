@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, net } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { EVENTS, type UpdateStatus } from '@selfmp3/desktop-bridge'
 import { fetchLatestRelease, isNewer, messageOf } from '@selfmp3/shared'
@@ -29,7 +29,7 @@ let status: UpdateStatus = {
 }
 
 /** Where electron-updater's events go: the window that asked last. */
-let updateWindow: BrowserWindow | null = null
+let updateWindow: () => BrowserWindow | null = () => null
 let listening = false
 
 /**
@@ -48,16 +48,17 @@ function canInstall(): boolean {
   return app.isPackaged && __SELFMP3_SIGNED__
 }
 
-function publish(window_: BrowserWindow | null, next: Partial<UpdateStatus>): void {
+function publish(window_: () => BrowserWindow | null, next: Partial<UpdateStatus>): void {
   status = { ...status, ...next }
-  window_?.webContents.send(EVENTS.update, status)
+  const current = window_()
+  if (current && !current.isDestroyed()) current.webContents.send(EVENTS.update, status)
 }
 
 /**
  * Ask. Safe to call from a menu item and from Settings; the answer is published
  * on the `update` event as well as returned, so both see the same thing.
  */
-export async function check(window_: BrowserWindow | null): Promise<UpdateStatus> {
+export async function check(window_: () => BrowserWindow | null): Promise<UpdateStatus> {
   publish(window_, { state: 'checking', message: null, canInstall: canInstall() })
 
   if (canInstall()) {
@@ -92,7 +93,9 @@ export async function check(window_: BrowserWindow | null): Promise<UpdateStatus
 
   try {
     // No release yet (GitHub's 404) is nothing to compare with, as it is for the web's offer.
-    const release = await fetchLatestRelease(fetch)
+    const release = await fetchLatestRelease((input, init) =>
+      net.fetch(input instanceof URL ? input.toString() : input, init),
+    )
     const found = release?.version ?? null
     if (release === null || found === null) {
       publish(window_, { state: 'none', message: 'no release to compare with' })

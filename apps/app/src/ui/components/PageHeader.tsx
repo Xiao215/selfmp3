@@ -39,7 +39,6 @@ export function PageHeader({
   back,
   actions,
   beside,
-  titleLines = 1,
   style,
   testID,
 }: {
@@ -50,8 +49,6 @@ export function PageHeader({
   back?: BackProps
   actions?: ReactNode
   beside?: ReactNode
-  /** How many lines a long name may take before it is cut: a review's link name. */
-  titleLines?: number
   /** Places the head in its page (a margin, a flex); never its look. */
   style?: StyleProp<ViewStyle>
   testID?: string
@@ -73,7 +70,7 @@ export function PageHeader({
             style={styles.title}
             // One line is set smaller rather than cut, as the largest text
             // sizes cut "Library" to "Libra…" (AM1).
-            {...(titleLines === 1 ? FIT_LINE : { numberOfLines: titleLines })}
+            {...FIT_LINE}
             accessibilityRole="header"
           >
             {title}

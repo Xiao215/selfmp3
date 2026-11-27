@@ -8,6 +8,7 @@ import { plural, type MapPlace, type Song } from '@selfmp3/shared'
 import { usePlayingSongId } from '../../player/PlayerProvider'
 import { lightTap } from '../../ports/haptics'
 import { nativeDriver } from '../../ports/nativeDriver'
+import { motionMs } from '../../ui/motion'
 import type { FieldControl } from './fieldControl'
 import {
   announce,
@@ -50,6 +51,8 @@ const HOLD_MS = 320
  * under nearly every drag before it began (Xiao, 2026-11-01).
  */
 const RING_AFTER_MS = 180
+/** How long a tap's pulse stays lit on the field. */
+const PULSE_MS = 600
 
 /**
  * The sound map's field (docs/features/sound-map.md): the sky, and the
@@ -121,7 +124,7 @@ export function SoundField({
   const [pulse, setPulse] = useState<{ x: number; y: number } | null>(null)
   useEffect(() => {
     if (!pulse) return
-    const timer = setTimeout(() => setPulse(null), 600)
+    const timer = setTimeout(() => setPulse(null), PULSE_MS)
     return () => clearTimeout(timer)
   }, [pulse])
 
@@ -415,7 +418,7 @@ function HoldRing({ at }: { at: { x: number; y: number } }): ReactNode {
   useEffect(() => {
     const run = Animated.timing(grow, {
       toValue: 1,
-      duration: HOLD_MS - RING_AFTER_MS,
+      duration: motionMs(HOLD_MS - RING_AFTER_MS),
       useNativeDriver: nativeDriver,
     })
     run.start()

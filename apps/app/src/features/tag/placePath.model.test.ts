@@ -12,6 +12,7 @@ describe('which tag page an address is', () => {
   it('reads a name the address encoded', () => {
     expect(onTagPage('/tag/night%20drive', 'night drive')).toBe(true)
     expect(onTagPage('/tag/night drive', 'Night Drive')).toBe(true)
+    expect(onTagPage('/tag/night%20%20drive', 'night drive')).toBe(true)
     expect(onTagPage('/tag/%E4%B8%AD%E6%96%87', '中文')).toBe(true)
     // Not an escape at all: taken as it is rather than thrown on.
     expect(onTagPage('/tag/100%', '100%')).toBe(true)

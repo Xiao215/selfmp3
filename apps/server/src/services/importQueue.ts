@@ -6,6 +6,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import {
+  fromSqliteTime,
   messageOf,
   isSquareCoverUrl,
   musicCredits,
@@ -119,14 +120,11 @@ export class ImportQueueService {
   #leaseTimer: NodeJS.Timeout | null = null
   #activeCount = 0
   /**
-   * Files devices sent, checked and waiting for a turn among the jobs in
-   * flight: a device's song counts against `importConcurrency` as the
-   * server's own downloads do, so several devices sending at once cannot run
-   * more than the machine was told to (a Pi, often).
-   */
-  /**
-   * Devices' files measured and waiting for a turn, as plain data: a closure
-   * over the upload's scope would keep its whole request alive while it waits.
+   * Devices' files, checked and measured, waiting as plain data for a turn
+   * among the jobs in flight: a device's song counts against `importConcurrency`
+   * as the server's own downloads do, so several devices sending at once cannot
+   * run more than the machine was told to (a Pi, often), and keeping plain data
+   * rather than a closure avoids holding the upload request's scope alive.
    */
   readonly #deviceFiles: {
     job: ImportJob
@@ -754,7 +752,7 @@ export class ImportQueueService {
     try {
       const response = await fetch(found.url, {
         headers: { Range: 'bytes=0-' },
-        signal: options.signal,
+        signal: AbortSignal.any([options.signal, AbortSignal.timeout(FETCH_FOUND_TIMEOUT_MS)]),
       })
       if (!response.ok || !response.body) {
         await response.body?.cancel()
@@ -1276,6 +1274,8 @@ async function safeReaddir(dir: string): Promise<string[]> {
   }
 }
 
+const FETCH_FOUND_TIMEOUT_MS = 5 * 60_000
+
 /**
  * Where an import's time goes, step by step. Its wait in the queue counts
  * only on a job's first go: a job tried again days later did not wait days.
@@ -1286,9 +1286,7 @@ class StepClock {
   #at: number
 
   constructor(job: Pick<ImportJob, 'createdAt' | 'attempts' | 'step'>, now = Date.now()) {
-    const created = Date.parse(
-      job.createdAt.includes('T') ? job.createdAt : `${job.createdAt.replace(' ', 'T')}Z`,
-    )
+    const created = fromSqliteTime(job.createdAt)
     if (job.attempts <= 1 && Number.isFinite(created))
       this.steps.waiting = Math.max(0, now - created)
     this.#step = job.step

@@ -93,7 +93,7 @@ export const PickOut = z.object({
   picks: z.array(z.object({ n: z.number().int(), why: z.string().max(120) })).max(200),
 })
 
-/** What each filter means and how to choose them; the router (ask.ts) is told the same. */
+/** What each filter means and how to choose them. */
 const FILTERS_GUIDE = `The filters:
 - anyTags: tag names, copied exactly from the library's tag list. A song is in if it has ANY of them.
 - artists: artist names, spelled as the library's artist list spells them. Also widens: a song by any of them is in too.
@@ -508,7 +508,7 @@ export async function describe(
 
 /**
  * Steps 2 and 3 for an understanding already decided: by the plan, by the
- * device after a chip was taken away, or by the router (ask.ts).
+ * device after a chip was taken away, or by Ask's tools (askTools.ts, askLibrary.ts).
  */
 export async function narrowAndPick(
   deps: DescribeDeps,

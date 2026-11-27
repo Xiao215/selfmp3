@@ -146,8 +146,9 @@ export const MONTH_CARD_TITLE = 'Last 30 days'
 /** Read out for the whole card, which is one link. */
 export function monthCardSpoken(card: MonthCard | null): string {
   if (!card) return 'Stats'
+  const listened = card.listenedUnit ? `${card.listened} ${card.listenedUnit}` : card.listened
   const repeat = card.onRepeat ? `, on repeat: ${card.onRepeat.title}` : ''
-  return `Stats. ${MONTH_CARD_TITLE}: ${card.listened} listened, ${card.plays} ${
+  return `Stats. ${MONTH_CARD_TITLE}: ${listened} listened, ${card.plays} ${
     card.playsCaption
   }, a streak of ${card.streak} ${card.streakUnit}${repeat}`
 }

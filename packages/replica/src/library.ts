@@ -598,14 +598,27 @@ export function createCloudLibrary(
       // Signed out while the bucket was being asked: nothing of it is wanted now.
       if (began !== generation) return false
       const baseChanged = base !== r.base
+      // Another tab may have added to the outbox — or flushed it into LOGS_KEY — since.
+      const outbox = storedOutbox(await store.read(OUTBOX_KEY), true, warn) ?? r.outbox
+      const outboxChanged = outboxSignature(outbox) !== outboxSignature(r.outbox)
+      if (outbox.last) r.clock.observe(outbox.last)
+
+      const mergedLogs = new Map(logs)
+      const upTo = base.snapshot?.upTo ?? {}
+      const keptLogs = storedLogs(await store.read(LOGS_KEY), warn)
+      for (const [key, file] of keptLogs) {
+        if (
+          !mergedLogs.has(key) &&
+          file.device === outbox.device &&
+          file.seq > (upTo[file.device] ?? 0)
+        ) {
+          mergedLogs.set(key, file)
+        }
+      }
       // Every file kept here is the one already held under the same key
       // (`r.logs.get` comes first above), so the same keys are the same logs.
       const logsChanged =
-        logs.size !== r.logs.size || [...logs.keys()].some(key => !r.logs.has(key))
-      // Another tab may have added to the outbox since. Read, not updated:
-      // an update would write the outbox back on every look.
-      const outbox = storedOutbox(await store.read(OUTBOX_KEY), true, warn) ?? r.outbox
-      const outboxChanged = outboxSignature(outbox) !== outboxSignature(r.outbox)
+        mergedLogs.size !== r.logs.size || [...mergedLogs.keys()].some(key => !r.logs.has(key))
 
       r.outbox = outbox
       r.mustCheck = false
@@ -621,8 +634,8 @@ export function createCloudLibrary(
       if (!baseChanged && !logsChanged && !outboxChanged) return false
 
       r.base = base
-      r.logs = logs
-      if (logsChanged) await store.write(LOGS_KEY, Object.fromEntries(logs))
+      r.logs = mergedLogs
+      if (logsChanged) await store.write(LOGS_KEY, Object.fromEntries(mergedLogs))
       await rebuild(r)
       return true
     })
@@ -801,7 +814,7 @@ export function createCloudLibrary(
   }
 
   function cloudChangesStuck(): boolean {
-    return retries > 0 && pendingCloudChanges() > 0
+    return (retries > 0 || halted) && pendingCloudChanges() > 0
   }
 
   async function keptCloudChanges(): Promise<number> {
@@ -814,6 +827,7 @@ export function createCloudLibrary(
   let flushTimer: ReturnType<typeof setTimeout> | null = null
   let flushing: Promise<void> | null = null
   let retries = 0
+  let halted = false
 
   function scheduleFlush(delay: number): void {
     if (flushTimer) clearTimeout(flushTimer)
@@ -847,6 +861,7 @@ export function createCloudLibrary(
     void exclusive(async () => {
       if (replica !== r) return false
       const outbox = storedOutbox(await store.read(OUTBOX_KEY), true, warn)
+      if (outbox?.last) r.clock.observe(outbox.last)
       if (!outbox || outboxSignature(outbox) === outboxSignature(r.outbox)) return false
       r.outbox = outbox
       await rebuild(r)
@@ -868,23 +883,26 @@ export function createCloudLibrary(
         const r = replica
         if (!session || !r) return
         for (;;) {
-          const outbox = await changeOutbox(current =>
-            current.inflight || current.pending.length === 0
-              ? current
-              : {
-                  ...current,
-                  // A file at a time, each no longer than a log file may be.
-                  inflight: {
-                    seq: current.nextSeq,
-                    changes: current.pending.slice(0, LOG_FILE_MAX_CHANGES),
-                    writtenAt: new Date().toISOString(),
+          const outbox = await exclusive(async () => {
+            if (replica !== r) return null
+            return changeOutbox(current =>
+              current.inflight || current.pending.length === 0
+                ? current
+                : {
+                    ...current,
+                    // A file at a time, each no longer than a log file may be.
+                    inflight: {
+                      seq: current.nextSeq,
+                      changes: current.pending.slice(0, LOG_FILE_MAX_CHANGES),
+                      writtenAt: new Date().toISOString(),
+                    },
+                    nextSeq: current.nextSeq + 1,
+                    pending: current.pending.slice(LOG_FILE_MAX_CHANGES),
                   },
-                  nextSeq: current.nextSeq + 1,
-                  pending: current.pending.slice(LOG_FILE_MAX_CHANGES),
-                },
-          )
-          const inflight = outbox.inflight
-          if (!inflight) break
+            )
+          })
+          const inflight = outbox?.inflight
+          if (!outbox || !inflight) break
           const key = logKey(outbox.device, inflight.seq)
           const file = logFile(
             outbox.device,
@@ -921,12 +939,14 @@ export function createCloudLibrary(
           if (!kept) return
         }
         retries = 0
+        halted = false
       } catch (error) {
         // Signed out, or the account has no bucket: signing in again is what fixes it.
         if (
           error instanceof DoormanError &&
           (error.code === DOORMAN_ERROR.unauthorized || error.code === DOORMAN_ERROR.noStorage)
         ) {
+          halted = true
           return
         }
         const delay = FLUSH_RETRY_MS[Math.min(retries, FLUSH_RETRY_MS.length - 1)] ?? 60_000
@@ -939,6 +959,14 @@ export function createCloudLibrary(
     return flushing
   }
 
+  const { files, forgetFiles } = createLibraryFiles(platform, sessionApi, {
+    held: () => replica?.view ?? null,
+    snapshot: () => replica?.base.snapshot ?? null,
+    current: async () => (replica ? currentView(replica) : null),
+    load: loadCloudLibrary,
+    markStale: markCloudLibraryStale,
+  })
+
   /**
    * Forget everything read from the bucket, and this device's name in it — on
    * signing out. Signed in again, it starts a log of its own under a new name,
@@ -950,6 +978,8 @@ export function createCloudLibrary(
     unread = null
     generation++
     retries = 0
+    halted = false
+    forgetFiles()
     if (flushTimer) clearTimeout(flushTimer)
     flushTimer = null
     // In the lock, so an edit or an upload already under way finishes first
@@ -966,13 +996,7 @@ export function createCloudLibrary(
   }
 
   return {
-    ...createLibraryFiles(platform, sessionApi, {
-      held: () => replica?.view ?? null,
-      snapshot: () => replica?.base.snapshot ?? null,
-      current: async () => (replica ? currentView(replica) : null),
-      load: loadCloudLibrary,
-      markStale: markCloudLibraryStale,
-    }),
+    ...files,
     loadCloudLibrary,
     peekCloudLibrary,
     markCloudLibraryStale,

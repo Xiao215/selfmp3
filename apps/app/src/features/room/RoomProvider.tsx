@@ -346,53 +346,86 @@ export function RoomProvider({ children }: { children: ReactNode }): ReactNode {
   }, [state, driving, commands])
 
   // Autoplay (`keepGoing`): a couple of songs always waiting, while something plays.
-  const keptFor = useRef<string | null>(null)
+  const keptFor = useRef<{ code: string; entryId: string } | null>(null)
+  const keepingGoing = useRef(false)
   const refusedAgain = useRef<{ code: string; ids: Set<string> }>({ code: '', ids: new Set() })
   useEffect(() => {
-    if (!state || !driving || !state.keepGoing || !state.playing) return
-    if (state.order.length >= KEEP_WAITING || keptFor.current === state.playing.entryId) return
-    keptFor.current = state.playing.entryId
-    if (refusedAgain.current.code !== state.code) {
-      refusedAgain.current = { code: state.code, ids: new Set() }
+    if (!state || !state.keepGoing) {
+      keptFor.current = null
+      return
+    }
+    if (!driving || !state.playing || state.order.length >= KEEP_WAITING || keepingGoing.current) {
+      return
+    }
+    if (keptFor.current?.code === state.code && keptFor.current.entryId === state.playing.entryId) {
+      return
+    }
+    const code = state.code
+    keptFor.current = { code, entryId: state.playing.entryId }
+    keepingGoing.current = true
+    if (refusedAgain.current.code !== code) {
+      refusedAgain.current = { code, ids: new Set() }
     }
     const refused = refusedAgain.current.ids
-    const wanted = KEEP_WAITING - state.order.length
     void (async () => {
-      // By sound where the room knows how its songs sound; by turns alone otherwise.
-      const closeness = await closenessTo(state, pass).catch(() => undefined)
-      const picks = keepGoingPicks(state, wanted, {
-        refused,
-        ...(closeness
-          ? { closeness: (song: RoomSong) => (song.audio ? closeness(song.audio.key) : null) }
-          : {}),
-      })
-      const taken = await sendKeepGoing(picks, roomAct, refused)
-      // A young room has nothing of its own to bring back yet, or what it
-      // had was refused: the host's library keeps it going rather than
-      // letting it run dry.
-      if (taken >= wanted) return
-      const yours = libraryPicks(state, index.byAudio, wanted - taken, {
-        ...(closeness ? { closeness } : {}),
-      })
-      for (const id of yours) {
-        const song = cloudLibrary.cloudRoomSongNow(id)
-        // One the room would not take is passed over; the next song is still worth asking.
-        if (song) await roomAct({ type: 'add', song }).catch(() => undefined)
+      try {
+        // By sound where the room knows how its songs sound; by turns alone otherwise.
+        const closeness = await closenessTo(state, pass).catch(() => undefined)
+        const now = currentRoom()
+        if (now.pass?.code !== code || !now.state || !isHost(now.state) || now.lead !== 'here') {
+          return
+        }
+        if (!now.state.keepGoing || now.state.endedAt !== null) return
+        const wanted = KEEP_WAITING - now.state.order.length
+        if (wanted <= 0) return
+        const picks = keepGoingPicks(now.state, wanted, {
+          refused,
+          ...(closeness
+            ? { closeness: (song: RoomSong) => (song.audio ? closeness(song.audio.key) : null) }
+            : {}),
+        })
+        const taken = await sendKeepGoing(picks, roomAct, refused)
+        // A young room has nothing of its own to bring back yet, or what it
+        // had was refused: the host's library keeps it going rather than
+        // letting it run dry.
+        if (taken >= wanted) return
+        const latest = currentRoom()
+        if (latest.pass?.code !== code || !latest.state || !latest.state.keepGoing) return
+        const remaining = KEEP_WAITING - latest.state.order.length
+        if (remaining <= 0) return
+        const yours = libraryPicks(latest.state, index.byAudio, remaining, {
+          ...(closeness ? { closeness } : {}),
+        })
+        for (const id of yours) {
+          if (currentRoom().pass?.code !== code) return
+          const song = cloudLibrary.cloudRoomSongNow(id)
+          // One the room would not take is passed over; the next song is still worth asking.
+          if (song) await roomAct({ type: 'add', song }).catch(() => undefined)
+        }
+      } finally {
+        keepingGoing.current = false
       }
     })()
   }, [state, driving, pass, index])
 
   // How your own songs in the room sound, told to the room once each: what
   // the host's Autoplay ranks by. Read from your bucket's pack.
-  const toldVectors = useRef<{ code: string; keys: Set<string> }>({ code: '', keys: new Set() })
+  const toldVectors = useRef<{ code: string; model: string; keys: Set<string> }>({
+    code: '',
+    model: '',
+    keys: new Set(),
+  })
+  const tellingVectors = useRef(false)
   useEffect(() => {
-    if (!state || !pass) return
+    if (!state || !pass) {
+      toldVectors.current = { code: '', model: '', keys: new Set() }
+      return
+    }
     const you = state.members.find(member => member.id === state.you)
     if (!you || you.kind === 'guest') return
     if (toldVectors.current.code !== state.code) {
-      toldVectors.current = { code: state.code, keys: new Set() }
+      toldVectors.current = { code: state.code, model: '', keys: new Set() }
     }
-    const told = toldVectors.current.keys
     const yours = new Set<string>()
     for (const entry of state.entries) {
       if (entry.owner === state.you && entry.song.audio) yours.add(entry.song.audio.key)
@@ -401,26 +434,37 @@ export function RoomProvider({ children }: { children: ReactNode }): ReactNode {
       if (shelf.member !== state.you) continue
       for (const song of shelf.songs) if (song.audio) yours.add(song.audio.key)
     }
-    const missing = [...yours].filter(key => !told.has(key)).slice(0, ROOM_VECTORS_AT_ONCE)
-    if (missing.length === 0) return
-    for (const key of missing) told.add(key)
+    if (yours.size === 0 || tellingVectors.current) return
+    const code = state.code
+    tellingVectors.current = true
     void (async () => {
-      const session = await cloudSession.loadSession()
-      const pack = session ? await cloudLibrary.cloudSoundVectors(session) : null
-      if (!pack) return
-      const vectors: Record<string, string> = {}
-      for (const key of missing) {
-        const vector = pack.vectors.get(key)
-        if (vector) vectors[key] = packVector(vector)
+      try {
+        const session = await cloudSession.loadSession()
+        const pack = session ? await cloudLibrary.cloudSoundVectors(session) : null
+        if (!pack || currentRoom().pass !== pass) return
+        if (toldVectors.current.code !== code || toldVectors.current.model !== pack.model) {
+          toldVectors.current = { code, model: pack.model, keys: new Set() }
+        }
+        const told = toldVectors.current.keys
+        const missing = [...yours].filter(key => !told.has(key) && pack.vectors.has(key))
+        for (let i = 0; i < missing.length; i += ROOM_VECTORS_AT_ONCE) {
+          if (currentRoom().pass !== pass) return
+          const batch = missing.slice(i, i + ROOM_VECTORS_AT_ONCE)
+          const vectors: Record<string, string> = {}
+          for (const key of batch) {
+            const vector = pack.vectors.get(key)
+            if (vector) vectors[key] = packVector(vector)
+          }
+          if (Object.keys(vectors).length > 0) {
+            await roomApi.addVectors(pass, { model: pack.model, vectors })
+          }
+          for (const key of batch) told.add(key)
+        }
+      } finally {
+        tellingVectors.current = false
       }
-      if (Object.keys(vectors).length > 0) {
-        await roomApi.addVectors(pass, { model: pack.model, vectors })
-      }
-    })().catch(() => {
-      // Told again with the next change to the room.
-      for (const key of missing) told.delete(key)
-    })
-  }, [state, pass])
+    })().catch(() => undefined)
+  }, [state, pass, index])
 
   // --- everyone else, on everyone's phone ----------------------------------------
 

@@ -7,6 +7,7 @@ import {
   type YtProxyExtensionMessage,
   type YtProxyPageMessage,
 } from '@selfmp3/shared'
+import { NULL_BODY } from './sandbox/protocol.js'
 
 /**
  * How the page's requests reach YouTube.
@@ -29,17 +30,61 @@ export const YOUTUBE_REQUEST_MS = 120_000
 export function withTimeout(fetch: YtFetch, ms: number): YtFetch {
   return (input, init = {}) => {
     const stop = new AbortController()
+    const outer = init.signal
+    const onOuterAbort = (): void => {
+      clearTimeout(timer)
+      stop.abort(outer?.reason)
+    }
     const timer = setTimeout(() => {
+      outer?.removeEventListener('abort', onOuterAbort)
       stop.abort(new Error(`YouTube did not answer within ${Math.round(ms / 1000)} seconds`))
     }, ms)
-    const outer = init.signal
-    if (outer?.aborted) stop.abort(outer.reason)
-    else outer?.addEventListener('abort', () => stop.abort(outer.reason), { once: true })
-    // The timer outlives the answer on purpose: the body is read after it, and stopping a read done is nothing.
-    return fetch(input, { ...init, signal: stop.signal }).catch((error: unknown) => {
+    const cleanup = (): void => {
       clearTimeout(timer)
-      throw error
-    })
+      outer?.removeEventListener('abort', onOuterAbort)
+    }
+    if (outer?.aborted) onOuterAbort()
+    else outer?.addEventListener('abort', onOuterAbort, { once: true })
+    // The timer outlives the head on purpose: the body is read after it, and
+    // cleared once the stream finishes, is cancelled, or fails.
+    return fetch(input, { ...init, signal: stop.signal }).then(
+      response => {
+        if (!response.body) {
+          cleanup()
+          return response
+        }
+        const reader = response.body.getReader()
+        const body = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            try {
+              const { done, value } = await reader.read()
+              if (done) {
+                cleanup()
+                controller.close()
+                return
+              }
+              controller.enqueue(value)
+            } catch (error) {
+              cleanup()
+              throw error
+            }
+          },
+          cancel(reason) {
+            cleanup()
+            return reader.cancel(reason)
+          },
+        })
+        return new Response(body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        })
+      },
+      (error: unknown) => {
+        cleanup()
+        throw error
+      },
+    )
   }
 }
 
@@ -57,9 +102,6 @@ interface Pending {
   end(): void
   fail(error: Error): void
 }
-
-/** Statuses whose response may not have a body, which `new Response` enforces. */
-const NULL_BODY = new Set([101, 103, 204, 205, 304])
 
 /**
  * A `fetch` that sends each request down a port opened by `connect`.

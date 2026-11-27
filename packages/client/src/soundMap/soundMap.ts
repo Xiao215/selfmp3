@@ -1,4 +1,4 @@
-import type { MapPlace, Song, Tag } from '@selfmp3/shared'
+import { clamp, clamp01, type MapPlace, type Song, type Tag } from '@selfmp3/shared'
 import { orderPath } from '../queue/autoMix.js'
 
 /**
@@ -68,9 +68,7 @@ export function songsAlongPath(
       const dy = b.y - a.y
       const length2 = dx * dx + dy * dy
       const share =
-        length2 === 0
-          ? 0
-          : Math.max(0, Math.min(1, ((place.x - a.x) * dx + (place.y - a.y) * dy) / length2))
+        length2 === 0 ? 0 : clamp01(((place.x - a.x) * dx + (place.y - a.y) * dy) / length2)
       const d = distance2(place, { x: a.x + dx * share, y: a.y + dy * share })
       if (d < best) {
         best = d
@@ -200,6 +198,23 @@ export function songsInside(
   return orderPath(undefined, kept, byId)
 }
 
+function topTag<T extends Pick<Tag, 'id' | 'name'>>(
+  ids: readonly number[],
+  songs: ReadonlyMap<number, Pick<Song, 'tagIds'>>,
+  tags: readonly T[],
+  minCount: number,
+): T | undefined {
+  const counts = new Map<number, number>()
+  for (const id of ids) {
+    for (const tagId of songs.get(id)?.tagIds ?? []) counts.set(tagId, (counts.get(tagId) ?? 0) + 1)
+  }
+  let best: [number, number] | null = null
+  for (const entry of counts) {
+    if (!best || entry[1] > best[1] || (entry[1] === best[1] && entry[0] < best[0])) best = entry
+  }
+  return best && best[1] >= minCount ? tags.find(t => t.id === best[0]) : undefined
+}
+
 /**
  * A loop's name: the tag most of the songs inside share, when at least half
  * of them do ("jpop"), or else the title of the song nearest its middle.
@@ -211,15 +226,7 @@ export function loopName(
   tags: readonly Pick<Tag, 'id' | 'name'>[],
 ): string {
   if (ids.length === 0) return ''
-  const counts = new Map<number, number>()
-  for (const id of ids) {
-    for (const tagId of songs.get(id)?.tagIds ?? []) counts.set(tagId, (counts.get(tagId) ?? 0) + 1)
-  }
-  let best: [number, number] | null = null
-  for (const entry of counts) {
-    if (!best || entry[1] > best[1] || (entry[1] === best[1] && entry[0] < best[0])) best = entry
-  }
-  const tag = best && best[1] >= ids.length / 2 ? tags.find(t => t.id === best[0]) : undefined
+  const tag = topTag(ids, songs, tags, ids.length / 2)
   if (tag) return tag.name
   const taken = new Set(ids)
   const own = places.filter(place => taken.has(place.id))
@@ -289,7 +296,7 @@ export function tagRegions(
       hue: tag.hue,
       x,
       y,
-      r: Math.min(0.2, Math.max(0.05, spread * 2)),
+      r: clamp(spread * 2, 0.05, 0.2),
       score: members.length * (bestCount / (all[bestCell] || 1)),
     })
   }
@@ -339,16 +346,7 @@ export function placeName(
   tags: readonly Pick<Tag, 'id' | 'name'>[],
 ): string {
   const near = nearestSongs(places, spot, 8)
-  const counts = new Map<number, number>()
-  for (const id of near) {
-    for (const tagId of songs.get(id)?.tagIds ?? []) counts.set(tagId, (counts.get(tagId) ?? 0) + 1)
-  }
-  let best: [number, number] | null = null
-  for (const entry of counts) {
-    if (!best || entry[1] > best[1] || (entry[1] === best[1] && entry[0] < best[0])) best = entry
-  }
-  const tag =
-    best && best[1] >= Math.max(3, near.length / 2) ? tags.find(t => t.id === best[0]) : undefined
+  const tag = topTag(near, songs, tags, Math.max(3, near.length / 2))
   return tag?.name ?? songs.get(near[0] ?? -1)?.title ?? ''
 }
 

@@ -198,6 +198,8 @@ describe('neteaseLink', () => {
     expect(neteaseLink('https://163cn.tv/zZ3PjY')).toBeNull()
     expect(neteaseLink('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBeNull()
     expect(neteaseLink('not a link')).toBeNull()
+    expect(neteaseLink('https://music.163.com/#//evil.example/song?id=1')).toBeNull()
+    expect(neteaseLink('https://music.163.com/#//')).toBeNull()
   })
 
   it('knows a short link for 网易云’s without reading it', () => {
@@ -229,6 +231,12 @@ describe('spotifyLink', () => {
 
   it('reads nothing else', () => {
     expect(spotifyLink('https://open.spotify.com/artist/4tZwfgrHOc3mvqYlEYSvVi')).toBeNull()
+    expect(
+      spotifyLink('https://evil.example/?u=https://open.spotify.com/track/2Foc5Q5nqNiosCNqttzHof'),
+    ).toBeNull()
+    expect(
+      spotifyLink('https://open.spotify.com.evil.example/track/2Foc5Q5nqNiosCNqttzHof'),
+    ).toBeNull()
     expect(spotifyLink('Daft Punk - Get Lucky')).toBeNull()
   })
 })

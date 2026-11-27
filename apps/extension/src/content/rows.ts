@@ -29,8 +29,12 @@ interface RowKind {
 function linked(row: Element, selector: string): string[] {
   const href = row.querySelector(selector)?.getAttribute('href')
   if (!href) return []
-  const id = youtubeVideoId(new URL(href, 'https://www.youtube.com/').toString())
-  return id ? [id] : []
+  try {
+    const id = youtubeVideoId(new URL(href, 'https://www.youtube.com/').toString())
+    return id ? [id] : []
+  } catch {
+    return []
+  }
 }
 
 /** Over the thumbnail: appended last, so it is drawn above YouTube's own overlays. */

@@ -54,6 +54,7 @@ export class Clamp3 implements SoundModel {
   }
   /** One run at a time: the threads given are the threads used. */
   #queue: Promise<unknown> = Promise.resolve()
+  #closed = false
 
   constructor(dir: string, threads: number) {
     this.#dir = dir
@@ -70,7 +71,9 @@ export class Clamp3 implements SoundModel {
   }
 
   hearClip(pcm: Float32Array): Promise<Float32Array> {
+    if (this.#closed) return Promise.reject(new Error('the listening model is closed'))
     return this.#serial(async () => {
+      if (this.#closed) throw new Error('the listening model is closed')
       const ort = await this.#ort
       const { mert, audio } = await this.#use(this.#listening, () => this.#loadListening(ort))
       const perChunk: Float32Array[] = []
@@ -89,7 +92,9 @@ export class Clamp3 implements SoundModel {
   }
 
   readText(text: string): Promise<Float32Array> {
+    if (this.#closed) return Promise.reject(new Error('the listening model is closed'))
     return this.#serial(async () => {
+      if (this.#closed) throw new Error('the listening model is closed')
       const ort = await this.#ort
       const { text: session, tokenizer } = await this.#use(this.#reading, () =>
         this.#loadReading(ort),
@@ -104,7 +109,10 @@ export class Clamp3 implements SoundModel {
   }
 
   async close(): Promise<void> {
-    await Promise.all([release(this.#listening), release(this.#reading)])
+    this.#closed = true
+    await this.#serial(async () => {
+      await Promise.all([release(this.#listening), release(this.#reading)])
+    })
   }
 
   #serial<T>(work: () => Promise<T>): Promise<T> {

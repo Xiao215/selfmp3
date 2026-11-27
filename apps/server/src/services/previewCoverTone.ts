@@ -1,6 +1,3 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { CoverTone } from '@selfmp3/shared'
 import { messageOf } from '@selfmp3/shared'
 import type { Logger } from '../logger.js'
@@ -15,7 +12,7 @@ import { readCapped } from './fetching.js'
  * library's rows are drawn. A library song's colour is picked here once and
  * sent with the song (coverTones.ts); a review's song has no such record, and
  * a phone cannot read the picture's pixels itself. So the picture is fetched
- * here and read the same way — ffmpeg at 24×24, the shared arithmetic — and
+ * here and read the same way — sharp at 24×24, the shared arithmetic — and
  * remembered by its address for the rest of the run, so a song played twice
  * is read once.
  *
@@ -32,6 +29,7 @@ const COVER_HOSTS = [
 ]
 const MAX_BYTES = 4 << 20
 const FETCH_TIMEOUT_MS = 8_000
+const MAX_REDIRECTS = 5
 /** How many covers are remembered; the oldest is let go when there is one more. */
 const REMEMBERED = 500
 
@@ -51,15 +49,15 @@ export function isCoverUrl(url: string): boolean {
 export class PreviewCoverTones {
   readonly #logger: Logger
   readonly #fetch: typeof fetch
-  readonly #read: (file: string) => Promise<CoverTone | null>
+  readonly #read: (input: Buffer) => Promise<CoverTone | null>
   readonly #tones = new Map<string, CoverTone | null>()
   readonly #pending = new Map<string, Promise<CoverTone | null>>()
 
   constructor(deps: {
     logger: Logger
     fetch?: typeof fetch
-    /** How a picture on disk becomes a colour. ffmpeg, except in the tests. */
-    read?: (file: string) => Promise<CoverTone | null>
+    /** How picture bytes become a colour. sharp, except in the tests. */
+    read?: (input: Buffer) => Promise<CoverTone | null>
   }) {
     this.#logger = deps.logger.child('preview-cover-tones')
     this.#fetch = deps.fetch ?? fetch
@@ -102,9 +100,32 @@ export class PreviewCoverTones {
   }
 
   async #pick(url: string): Promise<CoverTone | null> {
-    const response = await this.#fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
-    // A redirect is followed, but only to where covers are kept: the address
-    // was checked, and the one it led to has to pass the same check.
+    if (!isCoverUrl(url)) {
+      throw new Error('the picture is not where covers are kept')
+    }
+    let currentUrl = url
+    let response: Response
+    for (let hops = 0; ; hops++) {
+      response = await this.#fetch(currentUrl, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      })
+      if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel()
+        const location = response.headers.get('location')
+        if (!location || hops >= MAX_REDIRECTS) {
+          throw new Error('the picture redirected too many times')
+        }
+        const nextUrl = new URL(location, currentUrl).href
+        // Every redirect hop has to pass the cover-host check before it is fetched.
+        if (!isCoverUrl(nextUrl)) {
+          throw new Error('the picture moved somewhere covers are not kept')
+        }
+        currentUrl = nextUrl
+        continue
+      }
+      break
+    }
     if (response.url && !isCoverUrl(response.url)) {
       await response.body?.cancel()
       throw new Error('the picture moved somewhere covers are not kept')
@@ -115,15 +136,6 @@ export class PreviewCoverTones {
     }
     const bytes = await readCapped(response, MAX_BYTES)
     if (!bytes) throw new Error('the picture is too large to be a cover')
-
-    // ffmpeg reads a file; the picture is one for as long as that takes.
-    const dir = await mkdtemp(join(tmpdir(), 'selfmp3-cover-'))
-    try {
-      const file = join(dir, 'cover')
-      await writeFile(file, bytes)
-      return await this.#read(file)
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
+    return this.#read(Buffer.from(bytes))
   }
 }

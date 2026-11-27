@@ -61,7 +61,10 @@ describe('wrapped', () => {
     expect(emptyHint('week')).toMatch(/last 7 days/)
   })
 
-  it('names the shared image by its window and day', () => {
-    expect(shareFileName(WRAPPED)).toBe('selfmp3-report-month-2026-09-13.png')
+  it('names the shared image by its window and local calendar day', () => {
+    const localEvening = new Date(2026, 8, 13, 23, 30)
+    expect(shareFileName({ ...WRAPPED, to: localEvening.toISOString() })).toBe(
+      'selfmp3-report-month-2026-09-13.png',
+    )
   })
 })

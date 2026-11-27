@@ -16,11 +16,11 @@ export function gemsRoutes(container: Container): Router {
   router.get(
     '/library/gems',
     route({ query: GemsQuerySchema }, ({ query }): ForgottenGems => {
-      const { gems, minDays, total } = forgottenGems(container.songs.all(), {
+      const { songs, minDays, total } = forgottenGems(container.songs.all(), {
         limit: query.limit,
       })
       return {
-        songs: gems.map(gem => gem.song),
+        songs,
         minDays,
         total,
         generatedAt: new Date().toISOString(),

@@ -18,8 +18,8 @@
  *   the extension promises to talk only to your server and your bucket, and a
  *   popup should not wait on a network to draw its title.
  *
- * The accent stays at the default hue. On a phone the hue is a setting of each
- * device; the extension has no settings of its own and gets none.
+ * The accent stays at the default hue: in the app the hue is a setting of each
+ * device, and the extension has no hue setting of its own.
  */
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

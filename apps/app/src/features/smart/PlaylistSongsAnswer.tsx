@@ -71,8 +71,11 @@ export function PlaylistSongsAnswer({
 
   if (answer.op === 'sort') {
     const before = [...current]
-    const same = here.songIds.every((id, index) => id === before[index])
+    const same =
+      here.songIds.length === before.length &&
+      here.songIds.every((id, index) => id === before[index])
     const sort = async (): Promise<void> => {
+      if (same || sorting) return
       setSorting(true)
       try {
         await reorder.mutateAsync({ playlistId, songIds: here.songIds })
@@ -80,6 +83,7 @@ export function PlaylistSongsAnswer({
         onDone(`Sorted ${name}`)
       } catch {
         // The edit says what failed itself.
+      } finally {
         setSorting(false)
       }
     }

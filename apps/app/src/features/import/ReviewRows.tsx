@@ -35,7 +35,7 @@ import { useToneColors } from '../../ui/useSongColor'
 import { ListenBar, ListenCover, type useListen } from './ImportListen'
 import { SourceChoice } from './SourceChoice'
 import { SuggestedName, SuggestionLine, SuggestionWhy, UseSuggestion } from './ReviewSuggestion'
-import { chooseSourceIn, lookAgainIn, renameIn, toggleChosenIn } from './importDraft'
+import { chooseSourceIn, draftFor, lookAgainIn, renameIn, toggleChosenIn } from './importDraft'
 import type { DraftList, DraftSource } from './importDraft.model'
 import {
   canListen,
@@ -56,8 +56,8 @@ import { NO_AUTOFILL } from '../../ui/noAutofill'
 
 /**
  * A review's rows (docs/ui-mock `P30` and `C14`): the review's own page
- * (ImportReview.tsx), and a search's songs under Import's box
- * (ImportScreen.tsx), which are review rows too.
+ * (ImportReview.tsx), and a search's songs (ImportSearch.tsx), which are
+ * review rows too.
  *
  * Every song can be ticked and unticked by the box at the left of its row. A
  * song the library already has says "In library", has no box, and is
@@ -103,9 +103,12 @@ export function useReviewRows({
   /** The model's names for rows that look wrong, by row (A9, `useImportNames`). */
   suggestions?: ReadonlyMap<number, NameSuggestion>
 }): { rows: ReactNode[]; open: number | null; closeRow: () => void } {
-  const [open, setOpen] = useState<number | null>(null)
+  const [openTarget, setOpenTarget] = useState<{
+    key: string
+    pending: { index: number; title: string; artist: string } | null
+  } | null>(null)
   /** A phone row tapped and waiting for its song to play before it opens. */
-  const [opening, setOpening] = useState<number | null>(null)
+  const [openingKey, setOpeningKey] = useState<string | null>(null)
 
   // A preview whose song has left the list stops with it, and what played
   // before it stays paused: you did not ask for music, you asked for songs.
@@ -120,31 +123,53 @@ export function useReviewRows({
   useFocusEffect(
     useCallback(
       () => () => {
-        setOpen(null)
-        setOpening(null)
+        setOpenTarget(null)
+        setOpeningKey(null)
         close({ resume: false })
       },
       [close],
     ),
   )
 
+  const keys = review ? rowKeys(review.items) : []
   /*
    * The handlers the rows are given read the list and the preview through a
    * ref, so they can keep their identity while both change (see above).
    */
-  const latest = useRef({ review, listening: listen.listening })
+  const latest = useRef({ review, keys, listening: listen.listening })
   useEffect(() => {
-    latest.current = { review, listening: listen.listening }
+    latest.current = { review, keys, listening: listen.listening }
   })
+
+  const rememberOpen = (
+    key: string | null,
+    item: ImportPreviewItem | undefined,
+    index: number,
+  ): void => {
+    if (key === null) {
+      setOpenTarget(null)
+      return
+    }
+    setOpenTarget({
+      key,
+      pending: item && !item.url ? { index, title: item.title, artist: item.artist } : null,
+    })
+  }
 
   /** Play a row's song, opening the row where it is not open yet (a computer's cover). */
   const playRow = useCallback(
     (index: number): void => {
       const item = latest.current.review?.items[index]
-      if (!item) return
+      const key = latest.current.keys[index]
+      if (!item || key === undefined) return
       // A row waiting on another song is no longer waiting: this one took the player.
-      setOpening(null)
-      setOpen(current => (current === index ? current : index))
+      setOpeningKey(null)
+      const pending = !item.url ? { index, title: item.title, artist: item.artist } : null
+      setOpenTarget(current =>
+        current?.key === key && current.pending === null && pending === null
+          ? current
+          : { key, pending },
+      )
       toggle(item)
     },
     [toggle],
@@ -157,41 +182,63 @@ export function useReviewRows({
   const openRow = useCallback(
     (index: number): void => {
       const item = latest.current.review?.items[index]
-      if (!item) return
+      const key = latest.current.keys[index]
+      if (!item || key === undefined) return
       const hearable = canListenHere && canListen(item)
       const heard = latest.current.listening?.track.url === item.url
       if (!hearable || heard) {
-        setOpening(null)
-        setOpen(index)
+        setOpeningKey(null)
+        rememberOpen(key, item, index)
         return
       }
       if (wide) {
-        setOpen(index)
+        rememberOpen(key, item, index)
       } else {
         // The open card, if any, was another song's, and that song stops now.
-        setOpen(null)
-        setOpening(index)
+        rememberOpen(null, undefined, index)
+        setOpeningKey(key)
       }
       toggle(item)
     },
     [toggle, wide],
   )
   const closeRow = useCallback((): void => {
-    setOpen(null)
-    setOpening(null)
+    rememberOpen(null, undefined, 0)
+    setOpeningKey(null)
     close()
   }, [close])
   const listeningUrl = listen.listening?.track.url ?? null
   const listeningStatus = listen.listening?.status ?? null
   useEffect(() => {
-    if (opening === null) return
-    const item = latest.current.review?.items[opening]
+    if (openingKey === null) return
+    const index = latest.current.keys.indexOf(openingKey)
+    const item = index < 0 ? undefined : latest.current.review?.items[index]
     const next = waitingRowNext(item?.url, listen.listening)
     if (next === 'wait') return
-    setOpening(null)
-    if (next === 'open') setOpen(opening)
+    setOpeningKey(null)
+    if (next === 'open' && index >= 0) rememberOpen(openingKey, item, index)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the preview's url and status are what decide; the object changes every tick.
-  }, [opening, listeningUrl, listeningStatus])
+  }, [openingKey, listeningUrl, listeningStatus])
+
+  const followOpenEdit = useCallback(
+    (index: number, beforeKey: string | undefined): void => {
+      if (beforeKey === undefined) return
+      const nextReview = list === 'search' ? draftFor(draft).search?.review : draftFor(draft).review
+      const after = nextReview?.items[index]
+      const afterKey = nextReview ? rowKeys(nextReview.items)[index] : undefined
+      if (!after || afterKey === undefined || afterKey === beforeKey) return
+      setOpenTarget(current =>
+        current?.key === beforeKey
+          ? {
+              key: afterKey,
+              pending: !after.url ? { index, title: after.title, artist: after.artist } : null,
+            }
+          : current,
+      )
+    },
+    [draft, list],
+  )
+
   // Ticking is separate from hearing: an unticked song still plays and still
   // opens, so you can listen before deciding, and an open row stays open.
   const toggleChosen = useCallback(
@@ -199,29 +246,67 @@ export function useReviewRows({
     [draft, list],
   )
   const rename = useCallback(
-    (index: number, change: Rename): void => renameIn(draft, index, change, list),
+    (index: number, change: Rename): void => {
+      renameIn(draft, index, change, list)
+      const item = (list === 'search' ? draftFor(draft).search?.review : draftFor(draft).review)
+        ?.items[index]
+      if (!item || item.url) return
+      setOpenTarget(current =>
+        current?.pending?.index === index
+          ? { ...current, pending: { index, title: item.title, artist: item.artist } }
+          : current,
+      )
+    },
     [draft, list],
   )
   const chooseSource = useCallback(
-    (index: number, from: ImportSource): void => chooseSourceIn(draft, index, from, list),
-    [draft, list],
+    (index: number, from: ImportSource): void => {
+      const beforeKey = latest.current.keys[index]
+      chooseSourceIn(draft, index, from, list)
+      followOpenEdit(index, beforeKey)
+    },
+    [draft, list, followOpenEdit],
   )
   const lookAgain = useCallback(
-    (index: number): void => lookAgainIn(draft, index, list),
-    [draft, list],
+    (index: number): void => {
+      const beforeKey = latest.current.keys[index]
+      lookAgainIn(draft, index, list)
+      followOpenEdit(index, beforeKey)
+    },
+    [draft, list, followOpenEdit],
   )
   // Taking a suggestion is a rename like one typed: all three names at once.
   const takeSuggestion = useCallback(
-    (index: number, names: Rename): void => renameIn(draft, index, names, list),
-    [draft, list],
+    (index: number, names: Rename): void => rename(index, names),
+    [rename],
   )
 
-  if (!review) return { rows: [], open, closeRow }
+  let openIndex = openTarget === null ? -1 : keys.indexOf(openTarget.key)
+  if (openIndex < 0 && openTarget?.pending && review) {
+    const { index, title, artist } = openTarget.pending
+    const item = review.items[index]
+    if (
+      item &&
+      item.url &&
+      ((item.title === title && item.artist === artist) ||
+        (item.title === artist && item.artist === title))
+    ) {
+      openIndex = index
+    }
+  }
+  const resolvedOpenKey = openIndex < 0 ? null : (keys[openIndex] ?? null)
+  if (resolvedOpenKey !== null && openTarget !== null && resolvedOpenKey !== openTarget.key) {
+    setOpenTarget({ key: resolvedOpenKey, pending: null })
+  }
 
+  if (!review) return { rows: [], open: null, closeRow }
+
+  const open = openIndex < 0 ? null : openIndex
   const playing = (item: ImportPreviewItem): Listening | null =>
     listen.listening?.track.url === item.url ? listen.listening : null
 
   const rows = review.items.map((item, index) => {
+    const key = keys[index] ?? rowKey(item, index)
     const ticked = rowState(review, index)
     // An unticked song being picked from looks as a ticked one does; only its box says.
     const state: ShownState = ticked === 'out' && unticked === 'picking' ? 'picking' : ticked
@@ -230,8 +315,8 @@ export function useReviewRows({
       item,
       index,
       state,
-      open: open === index,
-      opening: opening === index,
+      open: index === open,
+      opening: openingKey === key,
       listening: playing(item),
       canPlay: canListenHere && canListen(item),
       words: words?.words ?? null,
@@ -248,12 +333,24 @@ export function useReviewRows({
       onUseSuggestion: takeSuggestion,
     }
     return wide ? (
-      <GridRow key={index} {...shared} finePointer={finePointer} showFrom={showFrom} />
+      <GridRow key={key} {...shared} finePointer={finePointer} showFrom={showFrom} />
     ) : (
-      <PhoneRow key={index} {...shared} />
+      <PhoneRow key={key} {...shared} />
     )
   })
   return { rows, open, closeRow }
+}
+
+const rowKey = (item: ImportPreviewItem, index: number): string => item.url || String(index)
+
+function rowKeys(items: readonly ImportPreviewItem[]): string[] {
+  const seen = new Set<string>()
+  return items.map((item, index) => {
+    const base = rowKey(item, index)
+    const key = seen.has(base) ? `${base}#${index}` : base
+    seen.add(key)
+    return key
+  })
 }
 
 /** The names over a computer's grid of rows, after what goes over the boxes (`leading`). */
@@ -696,7 +793,12 @@ const PhoneRow = memo(function PhoneRow({
   const colors = useToneColors(listening?.tone ?? null)
   const suggested =
     suggestion && state !== 'yours' ? (
-      <SuggestionLine suggestion={suggestion} index={index} onUse={onUseSuggestion} wide={false} />
+      <SuggestionLine
+        suggestion={suggestion}
+        index={index}
+        onUse={onUseSuggestion}
+        inCard={false}
+      />
     ) : null
   if (open) {
     const bar = (at: number): ReactNode => {
@@ -743,7 +845,7 @@ const PhoneRow = memo(function PhoneRow({
           <NameFields item={item} index={index} onRename={onRename} wide={false} />
         </View>
         {suggestion && state !== 'yours' ? (
-          <SuggestionLine suggestion={suggestion} index={index} onUse={onUseSuggestion} wide />
+          <SuggestionLine suggestion={suggestion} index={index} onUse={onUseSuggestion} inCard />
         ) : null}
         <SourceChoice item={item} index={index} onSource={onSource} onLookAgain={onLookAgain} />
         {/* Ticking only while this row's song is the one playing; before, at the start. */}
@@ -1019,7 +1121,7 @@ const styles = StyleSheet.create(theme => ({
   warn: { color: theme.colors.warning },
   endText: { textAlign: 'right' },
   names2: { flex: 3.2, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: GAP },
-  gridRowWrap: { borderRadius: 10, marginBottom: 2 },
+  gridRowWrap: { borderRadius: radius.cover, marginBottom: 2 },
   gridRow: { height: 52 },
   lit: { backgroundColor: theme.colors.surface1 },
   barRow: { paddingTop: space.xs, paddingBottom: space.roomy },
@@ -1080,7 +1182,7 @@ const styles = StyleSheet.create(theme => ({
     gap: space.sm,
     height: 38,
     paddingHorizontal: space.snug,
-    borderRadius: 10,
+    borderRadius: radius.cover,
     backgroundColor: theme.colors.surface0,
   },
   fieldFocused: { boxShadow: `0 0 0 1.5px ${theme.colors.accent}` },
@@ -1090,7 +1192,7 @@ const styles = StyleSheet.create(theme => ({
     height: 32,
     marginLeft: -8,
     paddingHorizontal: space.sm,
-    borderRadius: 8,
+    borderRadius: radius.coverSm,
     backgroundColor: theme.colors.surface0,
   },
   input: {

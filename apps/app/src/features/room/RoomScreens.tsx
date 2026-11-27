@@ -66,13 +66,13 @@ export function JoinScreen(): ReactNode {
   const router = useRouter()
   const { code: given } = useLocalSearchParams<{ code: string }>()
   const code = RoomCodeSchema.safeParse(given ?? '')
-  const { status } = useConnection()
+  const { status, fromCloud } = useConnection()
   const { data: me } = useCloudSession()
   const room = useRoom()
-  const signedIn = status === 'ready' && me !== null && me !== undefined
+  const signedIn = status === 'ready' && fromCloud && me !== null && me !== undefined
   // What you typed, or else the name you joined with last, or your own.
   const [typed, setName] = useState<string | null>(null)
-  const suggested = prefs.get(GUEST_NAME_KEY) ?? (me ? nameToJoinWith(me) : '')
+  const suggested = prefs.get(GUEST_NAME_KEY) ?? (signedIn ? nameToJoinWith(me) : '')
   const name = typed ?? suggested
   const [busy, setBusy] = useState(false)
   // With no name to suggest, the keyboard is up for one once the page is in;

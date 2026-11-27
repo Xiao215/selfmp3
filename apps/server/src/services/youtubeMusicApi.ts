@@ -1,11 +1,14 @@
 import { messageOf } from '@selfmp3/shared'
 import type { Logger } from '../logger.js'
 import type { FetchLike } from './fetching.js'
+import { parseClockDuration } from './trackLists.js'
 
 /**
  * The private API the YouTube Music apps speak, shared by everything here that
- * asks it something: timed lyrics (youtubeMusic.ts) and an artist's songs
- * (youtubeMusicArtist.ts).
+ * asks it something: timed lyrics (youtubeMusic.ts), song matching
+ * (youtubeMusicSongs.ts), albums, playlists and searches (youtubeMusicLists.ts),
+ * an artist's songs (youtubeMusicArtist.ts), and artist pictures
+ * (artistBackdrops.ts).
  *
  * There is no official API; this is the one ytmusicapi uses. It can change
  * without notice, so a request that fails for any reason resolves to null, and
@@ -134,11 +137,7 @@ export function largestThumbnail(owner: unknown): string | null {
 
 /** "3:27" or "1:02:03" to seconds; null for anything else. */
 export function parseLength(text: string): number | null {
-  if (!/^\d+(?::\d{2}){1,2}$/.test(text.trim())) return null
-  return text
-    .trim()
-    .split(':')
-    .reduce((total, part) => total * 60 + Number(part), 0)
+  return parseClockDuration(text)
 }
 
 /** Every value under `key`, anywhere in a response. Responses nest deep and move. */

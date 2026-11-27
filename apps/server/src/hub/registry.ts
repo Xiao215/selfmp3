@@ -1,8 +1,8 @@
-import crypto from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import { codeOf, DoormanAccountSchema, randomHex } from '@selfmp3/shared'
+import { codeOf, DoormanAccountSchema } from '@selfmp3/shared'
 
 /**
  * Who this server works for: `<data>/hub.json` (docs/features/shared-server.md).
@@ -67,7 +67,7 @@ export class HubRegistry {
   /** A new entry, with a token of its own, kept at once. */
   add(fields: Omit<HubEntry, 'id' | 'joinedAt' | 'token'>): HubEntry {
     const entry: HubEntry = {
-      id: randomHex(8),
+      id: randomBytes(8).toString('hex'),
       joinedAt: new Date().toISOString(),
       ...fields,
       token: newToken(),
@@ -133,5 +133,5 @@ function read(file: string): HubEntry[] {
 
 /** As the one server's own token always was (repositories/auth.ts). */
 function newToken(): string {
-  return crypto.randomBytes(32).toString('base64url')
+  return randomBytes(32).toString('base64url')
 }

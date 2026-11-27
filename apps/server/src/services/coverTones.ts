@@ -2,7 +2,7 @@ import { messageOf, pickCoverTone, type CoverTone } from '@selfmp3/shared'
 import type { Logger } from '../logger.js'
 import type { SongRepository } from '../repositories/songs.js'
 import type { CoverService } from './covers.js'
-import { ffmpegFailure, runFfmpeg } from './ffmpeg.js'
+import { cover } from './squareCover.js'
 
 /**
  * The colour of every cover, picked once, here.
@@ -10,7 +10,7 @@ import { ffmpegFailure, runFfmpeg } from './ffmpeg.js'
  * Devices draw the playing song's row and the player bars in its cover's
  * colour. A browser could read that from the image with a canvas; a phone
  * cannot, and decoding a 1280×720 cover in JavaScript there took most of a
- * second. ffmpeg draws the cover at 24×24 in milliseconds, the picking is the
+ * second. sharp draws the cover at 24×24 in milliseconds, the picking is the
  * shared arithmetic a device would have run, and the result travels with the
  * song: in the API, and in the snapshot.
  *
@@ -19,7 +19,6 @@ import { ffmpegFailure, runFfmpeg } from './ffmpeg.js'
  */
 
 const SAMPLE = 24
-const READ_TIMEOUT_MS = 15_000
 /** Clients refetch the library on a change: tell them in batches on a first run. */
 const BATCH = 25
 
@@ -39,7 +38,7 @@ export class CoverToneService {
     logger: Logger
     /** Called every few covers, and once when there are none left. */
     onChange: () => void
-    /** How a cover file becomes a colour. ffmpeg, except in the tests. */
+    /** How a cover file becomes a colour. sharp, except in the tests. */
     read?: (file: string) => Promise<CoverTone | null>
   }) {
     this.#songs = deps.songs
@@ -100,8 +99,8 @@ export class CoverToneService {
 }
 
 /**
- * A cover file's colour: ffmpeg draws its centre square at 24×24, and the
- * shared picking decides.
+ * A cover's colour: sharp draws its centre square at 24×24, and the shared
+ * picking decides.
  *
  * The centre square because that is the cover every screen shows: rows, the
  * player bar and Now Playing all draw it square, cropped, and the app's kept
@@ -110,28 +109,12 @@ export class CoverToneService {
  * while a device reading the square it drew found orange, so the visual and
  * the bar coloured the same song differently.
  */
-export async function readCoverTone(file: string): Promise<CoverTone | null> {
-  const args = [
-    '-v',
-    'error',
-    '-i',
-    file,
-    '-frames:v',
-    '1',
-    '-vf',
-    `crop=w='min(iw,ih)':h='min(iw,ih)',scale=${SAMPLE}:${SAMPLE}`,
-    '-f',
-    'rawvideo',
-    '-pix_fmt',
-    'rgba',
-    'pipe:1',
-  ]
-  const chunks: Buffer[] = []
-  const result = await runFfmpeg(args, {
-    timeoutMs: READ_TIMEOUT_MS,
-    timeoutMessage: 'ffmpeg timed out reading the cover',
-    onStdout: chunk => chunks.push(chunk),
-  })
-  if (result.code !== 0) throw ffmpegFailure(result)
-  return pickCoverTone(Buffer.concat(chunks))
+export async function readCoverTone(input: string | Buffer): Promise<CoverTone | null> {
+  const raw = await cover(input)
+    .rotate()
+    .resize(SAMPLE, SAMPLE, { fit: 'cover', position: 'centre' })
+    .ensureAlpha()
+    .raw()
+    .toBuffer()
+  return pickCoverTone(raw)
 }

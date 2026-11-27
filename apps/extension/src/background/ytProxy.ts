@@ -114,6 +114,7 @@ export function ytProxy(deps: {
         // A redirect is followed before anything here sees it; one that led
         // off YouTube is not read, let alone handed back.
         if (response.url && !isYtProxyUrl(response.url)) {
+          void response.body?.cancel().catch(() => undefined)
           controller.abort()
           // Google's "unusual traffic" page is a refusal for rate, and is said as one (`isRateLimited`).
           const sorry = new URL(response.url).pathname.startsWith('/sorry/')

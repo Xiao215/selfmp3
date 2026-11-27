@@ -101,8 +101,6 @@ interface DoormanFetchOptions {
  */
 export interface CloudSessionApi {
   loadSession: () => Promise<CloudSession | null>
-  saveSession: (session: CloudSession) => Promise<void>
-  forgetSession: () => Promise<void>
   pendingSignIn: () => Promise<PendingSignIn | null>
   clearPendingSignIn: () => Promise<void>
   beginSignIn: () => Promise<void>
@@ -294,8 +292,6 @@ export function createCloudSession(
 
   return {
     doormanFetch,
-    saveSession,
-    forgetSession,
     clearPendingSignIn,
 
     async loadSession(): Promise<CloudSession | null> {

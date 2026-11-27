@@ -56,9 +56,9 @@ function Sync(): ReactNode {
         if (!uri) return ''
         used.add(uri)
         const known = covers.current.get(uri)
-        if (known !== undefined) return known
+        if (known) return known
         const read = widgetCover(uri)
-        covers.current.set(uri, read)
+        if (read) covers.current.set(uri, read)
         return read
       },
     })

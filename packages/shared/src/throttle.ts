@@ -7,16 +7,14 @@
  * every screen that knows about downloads. A bar that moves four times a
  * second looks exactly as smooth to a person.
  *
- * Leading only, with no timer to deliver a late one: this package compiles
- * against ES2023 alone, where `setTimeout` does not exist, on purpose (see
- * `platform.ts`). Nothing is lost by it. A delivery reads whatever is latest
- * when it happens, so a report held back is carried by the next one — the next
- * chunk, or the change that ends a transfer (finished, paused, failed, called
- * off), which is never held back and calls `settle()` — or, where nothing
- * else carries it, `flush()`, which delivers the held-back one. The one thing a
- * timer would add is the last quarter-second of a transfer that stalls outright.
- *
- * No timer, either, because shared runs everywhere: a phone, a worker, Node.
+ * Leading only, with no timer to deliver a late one: shared runs everywhere —
+ * a phone, a worker, Node — without keeping background timers open. Nothing is
+ * lost by it. A delivery reads whatever is latest when it happens, so a report
+ * held back is carried by the next one — the next chunk, or the change that
+ * ends a transfer (finished, paused, failed, called off), which is never held
+ * back and calls `settle()` — or, where nothing else carries it, `flush()`,
+ * which delivers the held-back one. The one thing a timer would add is the
+ * last quarter-second of a transfer that stalls outright.
  */
 
 export interface Throttle {

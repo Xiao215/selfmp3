@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLOUD_FILES_KEY as FILES_KEY,
+  CLOUD_SESSION_KEY,
   LOG_FILE_MAX_CHANGES,
   formatHlc,
   isCloudFileKey,
@@ -231,7 +232,7 @@ function build(store = memoryStore(), bucket = fakeBucket()) {
 }
 
 async function signedIn(made: ReturnType<typeof build>): Promise<void> {
-  await made.session.saveSession(SESSION)
+  await made.store.write(CLOUD_SESSION_KEY, SESSION)
 }
 
 describe('lyrics', () => {
@@ -515,7 +516,7 @@ describe('two tabs of one browser', () => {
     let firstOpen = true
     const first = tab(() => firstOpen)
     const second = tab(() => true)
-    await first.session.saveSession(SESSION)
+    await store.write(CLOUD_SESSION_KEY, SESSION)
     await first.library.loadCloudLibrary(SESSION)
     await second.library.loadCloudLibrary(SESSION)
 
@@ -586,7 +587,7 @@ describe('a session the doorman ended', () => {
     expect(await reopened.library.keptCloudChanges()).toBe(1)
 
     made.bucket.refuseSession(false)
-    await reopened.session.saveSession(SESSION)
+    await store.write(CLOUD_SESSION_KEY, SESSION)
     await reopened.library.loadCloudLibrary(SESSION)
     await reopened.library.flushCloudChanges()
     expect(made.bucket.puts.map(put => JSON.stringify(put.body))).toEqual([
@@ -639,7 +640,7 @@ describe('opening', () => {
     const cold = fakeBucket()
     const coldPlatform = offline(platformFor(cold, store))
     const coldSession = createCloudSession(coldPlatform)
-    await coldSession.saveSession(SESSION)
+    await store.write(CLOUD_SESSION_KEY, SESSION)
     await expect(
       createCloudLibrary(coldPlatform, coldSession).loadCloudLibrary(SESSION),
     ).rejects.toBeTruthy()
@@ -832,9 +833,10 @@ async function tagFromElsewhere(
   bucket: ReturnType<typeof fakeBucket>,
   name: string,
 ): Promise<void> {
-  const platform: CloudPlatform = { ...platformFor(bucket, memoryStore()), deviceKind: 'other' }
+  const otherStore = memoryStore()
+  const platform: CloudPlatform = { ...platformFor(bucket, otherStore), deviceKind: 'other' }
   const session = createCloudSession(platform)
-  await session.saveSession(SESSION)
+  await otherStore.write(CLOUD_SESSION_KEY, SESSION)
   const library = createCloudLibrary(platform, session)
   await library.loadCloudLibrary(SESSION)
   await library.recordChanges(SESSION, ctx => ({
@@ -929,7 +931,7 @@ describe('looking at the bucket', () => {
     const bucket = fakeBucket()
     const warmPlatform = platformFor(bucket, store)
     const warmSession = createCloudSession(warmPlatform)
-    await warmSession.saveSession(SESSION)
+    await store.write(CLOUD_SESSION_KEY, SESSION)
     await createCloudLibrary(warmPlatform, warmSession).loadCloudLibrary(SESSION)
 
     await tagFromElsewhere(bucket, 'new here')
@@ -958,7 +960,7 @@ describe('looking at the bucket', () => {
     const bucket = fakeBucket()
     const gated = gatedPlatform(bucket, store)
     const session = createCloudSession(gated.platform)
-    await session.saveSession(SESSION)
+    await store.write(CLOUD_SESSION_KEY, SESSION)
     const library = createCloudLibrary(gated.platform, session)
 
     gated.open()

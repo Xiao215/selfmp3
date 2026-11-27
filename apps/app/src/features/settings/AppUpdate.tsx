@@ -124,12 +124,19 @@ const QUESTION_MS = 5000
  * app leaving the screen on its own while asked is the Home gesture doing
  * the same.
  */
+let activeQuestion: { stop(): void } | null = null
+let pendingReturn: { remove(): void } | null = null
+
 function leaveOnceAnswered(build: number): { opened(): void; stop(): void } {
+  activeQuestion?.stop()
+  pendingReturn?.remove()
+  pendingReturn = null
   let asked = false
   let wait: ReturnType<typeof setTimeout> | undefined
   const stop = () => {
     watch.remove()
     clearTimeout(wait)
+    if (activeQuestion === handle) activeQuestion = null
   }
   const leave = () => {
     stop()
@@ -144,12 +151,14 @@ function leaveOnceAnswered(build: number): { opened(): void; stop(): void } {
       notInOnReturn(build)
     } else if (asked) leave()
   })
-  return {
+  const handle = {
     opened: () => {
       if (!asked) wait = setTimeout(leave, QUESTION_MS)
     },
     stop,
   }
+  activeQuestion = handle
+  return handle
 }
 
 /** Steps back for iOS to put the build in. */
@@ -160,11 +169,14 @@ function leaveForInstall(build: number): void {
 
 /** Putting the build in ends this app, so coming back to this one still running means it has not gone in. */
 function notInOnReturn(build: number): void {
+  pendingReturn?.remove()
   const back = AppState.addEventListener('change', state => {
     if (state !== 'active') return
     back.remove()
+    if (pendingReturn === back) pendingReturn = null
     notIn(build)
   })
+  pendingReturn = back
 }
 
 function notIn(build: number): void {

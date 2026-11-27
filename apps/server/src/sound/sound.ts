@@ -4,6 +4,7 @@ import type { Config } from '../config.js'
 import type { Logger } from '../logger.js'
 import type { SoundVectorsRepository } from '../repositories/soundVectors.js'
 import { ffmpegFailure, runFfmpeg } from '../services/ffmpeg.js'
+import { pcmFloats } from '../util/pcm.js'
 import type { SoundModel } from './clamp3.js'
 import { Clamp3Worker } from './clamp3Worker.js'
 import { SOUND_MODEL, SoundModelFiles } from './models.js'
@@ -471,8 +472,5 @@ export async function decodeWindows(file: string, duration: number): Promise<Flo
     onStdout: chunk => parts.push(chunk),
   })
   if (result.code !== 0) throw ffmpegFailure(result)
-  const bytes = Buffer.concat(parts)
-  const pcm = new Float32Array(Math.floor(bytes.length / 4))
-  for (let i = 0; i < pcm.length; i++) pcm[i] = bytes.readFloatLE(i * 4)
-  return pcm
+  return pcmFloats(Buffer.concat(parts))
 }

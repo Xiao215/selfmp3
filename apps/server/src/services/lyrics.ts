@@ -278,8 +278,9 @@ export class LyricsService {
   }
 
   /**
-   * Full resolution for one song: sidecar, then embedded tag, then the network
-   * (writing the result to disk so the next lookup is local).
+   * Full resolution for one song: sidecar, then embedded tag, then the cloud
+   * bucket (`#fromBucket`), then the network (writing the result to disk so the
+   * next lookup is local).
    *
    * Pass `remoteInput: null` to stay off the network, for a song already known
    * to be instrumental. Local lyrics still win in that case: if you added a

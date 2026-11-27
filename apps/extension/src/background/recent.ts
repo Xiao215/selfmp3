@@ -50,20 +50,34 @@ function current(value: unknown, now: number): Record<string, RecentImport> {
   )
 }
 
+type StartedImport = Pick<RecentImport, 'where' | 'jobId' | 'uid'>
+
 export function recentImports(store: KeyValueStore, now: () => number = Date.now) {
+  const rememberMany = async (
+    entries: ReadonlyArray<{ readonly url: string; readonly started: StartedImport }>,
+  ): Promise<void> => {
+    const keyed = entries.flatMap(({ url, started }) => {
+      const key = linkIdentity(url)
+      return key ? [[key, started] as const] : []
+    })
+    if (keyed.length === 0) return
+    const at = now()
+    await store.update(KEY, value => {
+      const next = { ...current(value, at) }
+      for (const [key, started] of keyed) {
+        next[key] = { ...started, at, undone: false }
+      }
+      return next
+    })
+  }
+
   return {
     /** Write down an import this extension just started, by its link. */
-    async remember(
-      url: string,
-      started: Pick<RecentImport, 'where' | 'jobId' | 'uid'>,
-    ): Promise<void> {
-      const key = linkIdentity(url)
-      if (!key) return
-      await store.update(KEY, value => ({
-        ...current(value, now()),
-        [key]: { ...started, at: now(), undone: false },
-      }))
-    },
+    remember: (url: string, started: StartedImport): Promise<void> =>
+      rememberMany([{ url, started }]),
+
+    /** Write down a batch of imports in one store update. */
+    rememberMany,
 
     /** The import of this link this extension started within the hour, undone or not. */
     async find(url: string): Promise<RecentImport | null> {

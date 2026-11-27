@@ -7,19 +7,28 @@ const TONE: CoverTone = { hue: 200, chroma: 0.1 }
 const COVER = 'https://yt3.googleusercontent.com/abc=w544-h544-l90-rj'
 
 function tones(
-  options: { status?: number; tone?: CoverTone | null; landedAt?: string; body?: Uint8Array } = {},
+  options: {
+    status?: number
+    tone?: CoverTone | null
+    redirects?: Record<string, string>
+    body?: Uint8Array
+  } = {},
 ) {
   const fetched: string[] = []
   const read = vi.fn(() => Promise.resolve(options.tone === undefined ? TONE : options.tone))
   const service = new PreviewCoverTones({
     logger: createLogger('silent'),
-    fetch: ((url: string) => {
+    fetch: ((url: string, init?: RequestInit) => {
+      expect(init?.redirect).toBe('manual')
       fetched.push(url)
+      const location = options.redirects?.[url]
+      if (location !== undefined) {
+        return Promise.resolve(new Response(null, { status: 302, headers: { location } }))
+      }
       const response = new Response(options.body ?? new Uint8Array([1, 2, 3]), {
         status: options.status ?? 200,
       })
-      // Where the request ended up after redirects, as fetch reports it.
-      Object.defineProperty(response, 'url', { value: options.landedAt ?? url })
+      Object.defineProperty(response, 'url', { value: url })
       return Promise.resolve(response)
     }) as typeof fetch,
     read,
@@ -55,13 +64,27 @@ describe('PreviewCoverTones', () => {
     expect(read).toHaveBeenCalledTimes(1)
   })
 
-  it('follows a redirect only to where covers are kept', async () => {
-    const elsewhere = tones({ landedAt: 'https://localhost:4600/api/health' })
+  it('follows a redirect only to where covers are kept, checking before fetching', async () => {
+    const loopback = tones({
+      redirects: { [COVER]: 'http://127.0.0.1:4600/api/health' },
+    })
+    expect(await loopback.service.tone(COVER)).toBeNull()
+    expect(loopback.fetched).toEqual([COVER])
+    expect(loopback.read).not.toHaveBeenCalled()
+
+    const elsewhere = tones({
+      redirects: { [COVER]: 'https://evil.example.test/cover.jpg' },
+    })
     expect(await elsewhere.service.tone(COVER)).toBeNull()
+    expect(elsewhere.fetched).toEqual([COVER])
     expect(elsewhere.read).not.toHaveBeenCalled()
 
-    const moved = tones({ landedAt: 'https://i.ytimg.com/vi/x/hqdefault.jpg' })
+    const target = 'https://i.ytimg.com/vi/x/hqdefault.jpg'
+    const moved = tones({
+      redirects: { [COVER]: target },
+    })
     expect(await moved.service.tone(COVER)).toEqual(TONE)
+    expect(moved.fetched).toEqual([COVER, target])
   })
 
   it('will not hold a picture too large to be a cover', async () => {

@@ -442,7 +442,6 @@ export class CloudIngest {
     return fromCloudRules(rules, uid => this.#sync.tag(uid)?.id ?? null)
   }
 
-  /** Dated by when the change was made, not when it arrived — and never back in time. */
   /**
    * Of these playlists, let go of the ones marked emptied that have no songs
    * now (`emptied`, as the shared `putPlaylist` does): a song another device
@@ -508,6 +507,7 @@ export class CloudIngest {
     return true
   }
 
+  /** Dated by when the change was made, not when it arrived — and never back in time. */
   #dated(playlist: { id: number; updatedAt: string }, hlc: string): void {
     const stamped = toSqliteTime(hlcTime(hlc))
     this.#playlists.setUpdatedAt(

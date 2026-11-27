@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import type { AskReply } from '@selfmp3/shared'
+import { quantile, type AskReply } from '@selfmp3/shared'
 import type { Check } from './checks.js'
 import type { JudgedTurn } from './judge.js'
 
@@ -143,7 +143,7 @@ export function summarize(header: RunHeader, results: readonly CaseResult[]): st
     if (flaky.length > 0) lines.push(`Passed only sometimes: ${flaky.join(', ')}.`)
   }
 
-  const ms = turns.map(turn => turn.ms)
+  const ms = turns.map(turn => turn.ms).sort((a, b) => a - b)
   const calls = turns.map(turn => turn.calls.length)
   const failedCalls = turns.flatMap(turn => turn.calls).filter(call => !call.ok).length
   lines.push(
@@ -160,7 +160,7 @@ export function summarize(header: RunHeader, results: readonly CaseResult[]): st
   for (const call of turns.flatMap(turn => turn.calls))
     tasks.set(call.task, [...(tasks.get(call.task) ?? []), call])
   for (const [task, each] of [...tasks].sort((a, b) => b[1].length - a[1].length)) {
-    const taken = each.map(call => call.ms)
+    const taken = each.map(call => call.ms).sort((a, b) => a - b)
     lines.push(
       `| ${task} | ${each.length} | ${seconds(mean(taken))} | ${seconds(quantile(taken, 0.95))} | ${each.filter(call => !call.ok).length} |`,
     )
@@ -249,12 +249,6 @@ function share(n: number, of: number): string {
 
 function mean(values: readonly number[]): number {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0
-}
-
-function quantile(values: readonly number[], q: number): number {
-  if (values.length === 0) return 0
-  const sorted = [...values].sort((a, b) => a - b)
-  return sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)]!
 }
 
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`

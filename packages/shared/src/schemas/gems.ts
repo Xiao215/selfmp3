@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { clamp } from '../math.js'
 import { SongSchema } from './song.js'
 
 /**
@@ -35,5 +36,5 @@ const GEMS_MIN_DAYS = 14
  */
 export function gemsThresholdDays(libraryAgeDays: number): number {
   const scaled = Math.round(Math.max(0, libraryAgeDays) / 5)
-  return Math.max(GEMS_MIN_DAYS, Math.min(GEMS_MAX_DAYS, scaled))
+  return clamp(scaled, GEMS_MIN_DAYS, GEMS_MAX_DAYS)
 }

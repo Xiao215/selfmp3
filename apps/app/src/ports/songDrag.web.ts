@@ -54,15 +54,37 @@ function setDragging(next: boolean): void {
   for (const listener of listeners) listener()
 }
 
+/**
+ * Call `onEnd` once the page next hears of a drag ending: a detached source row
+ * never receives `dragend`, so `drop`, `dragend`, `pointermove` and
+ * `pointerdown` anywhere in the document each count. Drops inside `ignoreDropIn`
+ * are left to that element's own `drop` handler.
+ */
+function whenDragEnds(onEnd: () => void, ignoreDropIn?: HTMLElement): () => void {
+  const signs = ['dragend', 'pointermove', 'pointerdown'] as const
+  const stop = (): void => {
+    document.removeEventListener('drop', onDrop, true)
+    for (const sign of signs) document.removeEventListener(sign, ended, true)
+  }
+  const ended = (): void => {
+    stop()
+    onEnd()
+  }
+  const onDrop = (event: DragEvent): void => {
+    if (ignoreDropIn && event.target instanceof Node && ignoreDropIn.contains(event.target)) return
+    ended()
+  }
+  document.addEventListener('drop', onDrop, true)
+  for (const sign of signs) document.addEventListener(sign, ended, true)
+  return stop
+}
+
 /** Clear the drag under way once the page next hears of it ending. */
 function endWhenTheDragDoes(): void {
-  const signs = ['drop', 'dragend', 'pointermove'] as const
-  const ended = (): void => {
-    for (const sign of signs) document.removeEventListener(sign, ended, true)
+  whenDragEnds(() => {
     carrying = null
     setDragging(false)
-  }
-  for (const sign of signs) document.addEventListener(sign, ended, true)
+  })
 }
 
 function element(ref: RefObject<View | null>): HTMLElement | null {
@@ -312,6 +334,7 @@ export function useDragToReorder(
       scroller: HTMLElement | null
       fromScroll: number
     } | null = null
+    let stopWatching: (() => void) | null = null
     const travel = (event: DragEvent): number =>
       moving
         ? event.clientY -
@@ -319,13 +342,27 @@ export function useDragToReorder(
           (moving.scroller ? moving.scroller.scrollTop - moving.fromScroll : 0)
         : 0
 
+    // Ended: `dy` is the travel for a drop in the list, or 0 anywhere else —
+    // on a playlist, outside the window, called off with Escape, or after the
+    // dragged row scrolled out of view and unmounted before `dragend`.
+    const finish = (dy: number): void => {
+      stopWatching?.()
+      stopWatching = null
+      if (!moving) return
+      const { songId } = moving
+      moving = null
+      latest.current.onEnd(songId, dy)
+    }
+
     // After the row's own `dragstart`, which says what it carries: the row is
     // where the event starts, and this frame is above it.
     const start = (event: DragEvent): void => {
       const [songId, ...more] = carrying ?? []
       if (songId === undefined || more.length > 0) return
+      stopWatching?.()
       const scroller = scrollerOf(event.target, node)
       moving = { songId, fromY: event.clientY, scroller, fromScroll: scroller?.scrollTop ?? 0 }
+      stopWatching = whenDragEnds(() => finish(0), node)
       latest.current.onStart(songId)
     }
     const over = (event: DragEvent): void => {
@@ -343,39 +380,22 @@ export function useDragToReorder(
     const drop = (event: DragEvent): void => {
       if (!moving) return
       event.preventDefault()
-      const { songId } = moving
-      const dy = travel(event)
-      moving = null
-      latest.current.onEnd(songId, dy)
-    }
-    // Ended anywhere but the list — on a playlist, outside the window, or
-    // called off with Escape. A drop in the list has already been told.
-    const end = (): void => {
-      if (!moving) return
-      const { songId } = moving
-      moving = null
-      latest.current.onEnd(songId, 0)
+      finish(travel(event))
     }
     node.addEventListener('dragstart', start)
     node.addEventListener('dragenter', over)
     node.addEventListener('dragover', over)
     node.addEventListener('dragleave', leave)
     node.addEventListener('drop', drop)
-    node.addEventListener('dragend', end)
     return () => {
       // Let go of mid-drag — the list unmounted, or reordering was switched
       // off — the row goes home, or the list would hold it lifted for good.
-      if (moving) {
-        const { songId } = moving
-        moving = null
-        latest.current.onEnd(songId, 0)
-      }
+      finish(0)
       node.removeEventListener('dragstart', start)
       node.removeEventListener('dragenter', over)
       node.removeEventListener('dragover', over)
       node.removeEventListener('dragleave', leave)
       node.removeEventListener('drop', drop)
-      node.removeEventListener('dragend', end)
     }
   }, [ref, enabled])
 }

@@ -5,9 +5,9 @@ import { tileSide, type FieldSize, type MapView } from './soundMapView.model'
 /**
  * The sound map drawn as a night sky (C2, docs/features/sound-map.md): each
  * song a star in its cover's colour, brighter the more it has been played;
- * each tag a faint unnamed glow where most of its songs gather. Pure, so the phone's SVG
- * (`SkyLayer.tsx`) and the browser's canvas (`SkyLayer.web.tsx`) draw the
- * same sky from the same numbers.
+ * each tag a faint unnamed glow where most of its songs gather. Pure, so the
+ * phone's Skia canvas (`SkyLayer.tsx`) and the browser's canvas
+ * (`SkyLayer.web.tsx`) draw the same sky from the same numbers.
  */
 
 /** A placed song as the sky draws it: where, in what colour, how bright. */
@@ -159,6 +159,8 @@ export const SKY_TOP = '#0e1328'
 export const SKY_EDGE = '#04050b'
 /** The ink on the sky: covers' names, the line a drift draws. */
 export const SKY_INK = '#f4f5f9'
+/** The night ground's faint dust specks. */
+export const DUST_TINT = '#c8d2ff'
 
 /**
  * The play count a star is at its brightest: the library's 95th percentile,

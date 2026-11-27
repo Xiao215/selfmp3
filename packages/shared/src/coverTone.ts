@@ -1,3 +1,4 @@
+import { clamp01 } from './math.js'
 import type { CoverSwatch, CoverTone } from './schemas/song.js'
 
 /**
@@ -205,7 +206,7 @@ function paletteOf(colours: readonly Oklch[]): CoverSwatch[] {
     .map((centre, c) => {
       const [l = 0, a = 0, b = 0] = centre
       return {
-        l: round3(Math.max(0, Math.min(1, l))),
+        l: round3(clamp01(l)),
         c: round3(Math.hypot(a, b)),
         h: round3(((Math.atan2(b, a) * 180) / Math.PI + 360) % 360),
         share: round3((counts[c] ?? 0) / points.length),

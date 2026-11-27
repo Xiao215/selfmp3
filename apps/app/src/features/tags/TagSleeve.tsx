@@ -8,7 +8,7 @@ import { darkPalette, radius, tagColors } from '@selfmp3/client'
 import { useArt } from '../../offline/useArt'
 import { Cover } from '../../ui/components/Cover'
 import { Play } from '../../ui/components/Icons'
-import { nativeDriver, useFade, useMotionReduced } from '../../ui/motion'
+import { motionMs, nativeDriver, useFade, useMotionReduced } from '../../ui/motion'
 import { MOVE_MS } from '../../ui/motion.model'
 import { artShadow } from '../../ui/surfaces'
 
@@ -187,40 +187,48 @@ function useSpin(on: boolean): { transform: { rotate: Animated.AnimatedInterpola
   const reduced = useMotionReduced()
   const [turn] = useState(() => new Animated.Value(0))
   useEffect(() => {
+    let anim: Animated.CompositeAnimation | null = null
+    let gone = false
     if (!on || reduced) {
       turn.stopAnimation(at => {
-        if (at === 0) return
-        Animated.timing(turn, {
+        if (gone || at === 0) return
+        if (reduced) {
+          turn.setValue(0)
+          return
+        }
+        anim = Animated.timing(turn, {
           toValue: 1,
-          duration: reduced ? 0 : Math.round((1 - at) * TURN_MS * 1.6),
+          duration: motionMs(Math.round((1 - at) * TURN_MS * 1.6)),
           easing: Easing.out(Easing.quad),
           useNativeDriver: nativeDriver,
-        }).start(({ finished }) => {
-          if (finished) turn.setValue(0)
+        })
+        anim.start(({ finished }) => {
+          if (finished && !gone) turn.setValue(0)
         })
       })
-      return
+      return () => {
+        gone = true
+        anim?.stop()
+      }
     }
     // A loop plays each turn again from where it first started, so it starts
     // from the top: a stop that was still easing out is cut short there.
-    let loop: Animated.CompositeAnimation | null = null
-    let gone = false
     turn.stopAnimation(() => {
       if (gone) return
       turn.setValue(0)
-      loop = Animated.loop(
+      anim = Animated.loop(
         Animated.timing(turn, {
           toValue: 1,
-          duration: TURN_MS,
+          duration: motionMs(TURN_MS),
           easing: Easing.linear,
           useNativeDriver: nativeDriver,
         }),
       )
-      loop.start()
+      anim.start()
     })
     return () => {
       gone = true
-      loop?.stop()
+      anim?.stop()
     }
   }, [on, reduced, turn])
   return useMemo(

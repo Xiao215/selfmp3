@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- the name and the description are edited in place, in the head's own type
 import { Text, TextInput, View } from 'react-native'
@@ -96,6 +96,20 @@ export function PlaylistDetailScreen(): ReactNode {
   const [draftName, setDraftName] = useState<string | null>(null)
   const [describing, setDescribing] = useState(params.describe === '1')
   const [draftDescription, setDraftDescription] = useState<string | null>(null)
+  const [seenParams, setSeenParams] = useState({
+    rename: params.rename,
+    describe: params.describe,
+  })
+  if (seenParams.rename !== params.rename || seenParams.describe !== params.describe) {
+    setSeenParams({ rename: params.rename, describe: params.describe })
+    if (params.rename === '1') setRenaming(true)
+    if (params.describe === '1') setDescribing(true)
+  }
+  useEffect(() => {
+    if (params.rename === '1' || params.describe === '1') {
+      router.setParams({ rename: undefined, describe: undefined })
+    }
+  }, [params.rename, params.describe, router])
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [adding, setAdding] = useState(false)
   const playlist = library.data?.playlists.find(entry => entry.id === playlistId) ?? null

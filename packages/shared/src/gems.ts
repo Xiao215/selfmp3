@@ -29,14 +29,8 @@ interface GemFields {
   readonly restUntil: string | null
 }
 
-interface Gem<S extends GemFields> {
-  readonly song: S
-  /** Whole days since it was last played, or added if never played. */
-  readonly daysSince: number
-}
-
 interface ForgottenGemsResult<S extends GemFields> {
-  readonly gems: Gem<S>[]
+  readonly songs: S[]
   /** How long a song must have gone unplayed to qualify, in days. */
   readonly minDays: number
   /** How many songs qualified in total, before the limit. */
@@ -67,14 +61,14 @@ export function forgottenGems<S extends GemFields>(
     const daysSince = (now - fromSqliteTime(song.lastPlayedAt ?? song.addedAt)) / DAY_MS
     if (daysSince < minDays) return []
     const score = Math.max(song.playCount, 1) * daysSince * (0.75 + random() * 0.5)
-    return [{ song, daysSince: Math.floor(daysSince), score }]
+    return [{ song, score }]
   })
 
   return {
-    gems: quiet
+    songs: quiet
       .sort((a, b) => b.score - a.score)
       .slice(0, options.limit)
-      .map(({ song, daysSince }) => ({ song, daysSince })),
+      .map(({ song }) => song),
     minDays,
     total: quiet.length,
   }

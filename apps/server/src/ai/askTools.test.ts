@@ -238,6 +238,21 @@ describe('count_by, listening and lookup_names', () => {
       minutes: 30,
       neverPlayed: 14,
     })
+    expect(
+      await call('listening', {
+        range: 'all',
+        about: 'totals',
+        scope: { filters: { artist: ['YOASOBI'] } },
+      }),
+    ).toEqual({
+      range: 'all',
+      plays: 5,
+      minutes: 16,
+      songsPlayed: 1,
+      songs: 2,
+      scopeMinutes: 7,
+      neverPlayed: 2,
+    })
     const songs = await call('listening', {
       range: 'all',
       about: 'songs',

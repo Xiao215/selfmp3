@@ -36,7 +36,7 @@ export const WRAPPED_RANGE_DAYS: Record<WrappedRange, number | null> = {
 }
 
 /** One song's plays on the single day you played it most. */
-export const WrappedDayRecordSchema = z.object({
+const WrappedDayRecordSchema = z.object({
   songId: IdSchema,
   title: z.string(),
   artist: z.string(),
@@ -45,7 +45,6 @@ export const WrappedDayRecordSchema = z.object({
   date: z.string(),
   plays: z.number().int().positive(),
 })
-export type WrappedDayRecord = z.infer<typeof WrappedDayRecordSchema>
 
 /** The traits a listening pattern can earn. Fixed vocabulary, honest rules. */
 export const PersonalityTraitSchema = z.enum([

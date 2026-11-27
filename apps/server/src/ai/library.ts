@@ -4,6 +4,7 @@ import {
   DAY_MS,
   joinedNames,
   NO_JOINS,
+  quantile,
   type ArtistJoinNames,
   formatDuration,
   fromSqliteTime,
@@ -56,10 +57,6 @@ function decades(years: readonly number[]): string {
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([decade, count]) => `${decade} ${count}`)
     .join(', ')
-}
-
-function quantile(sorted: readonly number[], q: number): number {
-  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0
 }
 
 /**

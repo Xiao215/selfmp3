@@ -175,14 +175,16 @@ export function SoundMapScreen(): ReactNode {
   }
   const dropTake = (take: MapTake): void => {
     const at = takes.indexOf(take)
+    const wasNamed = takes.length === 1 ? named : null
     if (takes.length === 1) {
       setNamed(null)
       setTrayOpen(false)
     }
     setTakes(before => before.filter(each => each !== take))
-    showUndoToast(`Dropped “${take.name || take.kind}”`, () =>
-      setTakes(before => [...before.slice(0, at), take, ...before.slice(at)]),
-    )
+    showUndoToast(`Dropped “${take.name || take.kind}”`, () => {
+      setTakes(before => [...before.slice(0, at), take, ...before.slice(at)])
+      if (wasNamed !== null) setNamed(current => current ?? wasNamed)
+    })
   }
   const showSong = (id: number): void => {
     const place = places.find(each => each.id === id)

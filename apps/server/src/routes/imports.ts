@@ -25,12 +25,13 @@ import {
   type ImportShareResult,
   type Ok,
   type ToolStatus,
-  type ImportsPausedSchema,
-  type ImportsResumedSchema,
-  type ImportsRetriedSchema,
-  type ImportsRemovedSchema,
-  type ImportsClearedSchema,
+  type ImportsPaused,
+  type ImportsResumed,
+  type ImportsRetried,
+  type ImportsRemoved,
+  type ImportsCleared,
   linkIdentity,
+  relayedRange,
   STREAM_RELAYED_HEADERS,
 } from '@selfmp3/shared'
 import type { Container } from '../container.js'
@@ -241,7 +242,7 @@ export function importRoutes(container: Container): Router {
       // that runs to the end — at full speed. Players always ask for one; a
       // client that did not is asked for on its behalf, and answered as it
       // asked, whole.
-      const asked = req.headers.range
+      const asked = relayedRange(req.headers.range) ?? undefined
       const open = async (): Promise<Response> => {
         const source = await container.listen.source(query.url).catch((error: unknown) => {
           throw HttpError.unprocessable(messageOf(error))
@@ -280,7 +281,8 @@ export function importRoutes(container: Container): Router {
         if (value) res.setHeader(name, value)
       }
       res.setHeader('Cache-Control', 'no-store')
-      if (!upstream.body) {
+      if (!upstream.body || req.method === 'HEAD') {
+        await upstream.body?.cancel()
         res.end()
         return undefined
       }
@@ -420,28 +422,28 @@ export function importRoutes(container: Container): Router {
    */
   router.post(
     '/import/pause',
-    route({}, (): z.infer<typeof ImportsPausedSchema> => ({
+    route({}, (): ImportsPaused => ({
       paused: container.importQueue.pause(),
     })),
   )
 
   router.post(
     '/import/resume',
-    route({}, (): z.infer<typeof ImportsResumedSchema> => ({
+    route({}, (): ImportsResumed => ({
       resumed: container.importQueue.resume(),
     })),
   )
 
   router.post(
     '/import/retry-failed',
-    route({}, (): z.infer<typeof ImportsRetriedSchema> => ({
+    route({}, (): ImportsRetried => ({
       retried: container.importQueue.retryFailed(),
     })),
   )
 
   router.post(
     '/import/remove-failed',
-    route({}, (): z.infer<typeof ImportsRemovedSchema> => ({
+    route({}, (): ImportsRemoved => ({
       removed: container.importQueue.removeFailed(),
     })),
   )
@@ -449,7 +451,7 @@ export function importRoutes(container: Container): Router {
   /** Clear: the finished jobs, and only those — what failed or was paused keeps its row. */
   router.post(
     '/import/clear',
-    route({}, (): z.infer<typeof ImportsClearedSchema> => ({
+    route({}, (): ImportsCleared => ({
       cleared: container.imports.clearFinished(),
     })),
   )

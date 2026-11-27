@@ -345,6 +345,13 @@ describe('a song still arriving', () => {
           new ReadableStream<Uint8Array>({
             start: started => {
               controller = started
+              init.signal?.addEventListener('abort', () => {
+                try {
+                  started.error(new Error('aborted'))
+                } catch {
+                  // Already closed or errored.
+                }
+              })
             },
           }),
           { status: 200, headers: { 'Content-Length': String(SIZE), 'Content-Type': 'audio/mp4' } },
@@ -422,6 +429,35 @@ describe('a song still arriving', () => {
     await send(0, SIZE)
     expect(await bytesOf(await again)).toEqual(big.slice(0, 10))
     expect(ranges).toEqual([null, null])
+  })
+
+  it('aborts an arriving download and forgets what was kept when cleared', async () => {
+    const { proxy, send, reset, ranges } = slow()
+    const opening = ask(proxy, 'bytes=0-')
+    await send(0, 1000)
+    const reading = (await opening).arrayBuffer()
+
+    proxy.clear()
+    await expect(reading).rejects.toThrow()
+    for (let attempt = 0; attempt < 200 && (await readdir(dir)).length > 0; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 5))
+    }
+    expect(await readdir(dir)).toEqual([])
+
+    // Now finish one whole, clear the folder and the proxy together, and play again.
+    reset()
+    const whole = ask(proxy, 'bytes=0-9')
+    await send(0, SIZE)
+    expect(await bytesOf(await whole)).toEqual(big.slice(0, 10))
+    await keptAs(KEPT)
+
+    proxy.clear()
+    await rm(join(dir, KEPT), { force: true })
+    reset()
+    const fresh = ask(proxy, 'bytes=0-9')
+    await send(0, SIZE)
+    expect(await bytesOf(await fresh)).toEqual(big.slice(0, 10))
+    expect(ranges).toEqual([null, null, null])
   })
 })
 

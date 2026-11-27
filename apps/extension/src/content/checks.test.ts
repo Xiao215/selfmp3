@@ -229,4 +229,37 @@ describe('the checks on the song rows', () => {
     expect(asked).toHaveLength(1)
     expect(document.querySelectorAll(CHECK_TAG)).toHaveLength(0)
   })
+
+  it('keeps an import or undo that happened while a batch question was in flight', async () => {
+    document.body.innerHTML = queueItem(NOT_MINE) + queueItem(MINE)
+    let answerBatch: (owned: readonly string[]) => void = () => undefined
+    const checks = createChecks({
+      document,
+      site: 'music',
+      ask: () =>
+        new Promise(resolve => {
+          answerBatch = resolve
+        }),
+      theme: '',
+    })
+
+    checks.scan()
+    // Imported and undone before the batch reply arrives with the old truth.
+    checks.markOwned(NOT_MINE)
+    checks.markNotOwned(MINE)
+    expect(checked('ytmusic-player-queue-item')).toEqual([true, false])
+
+    answerBatch([MINE])
+    await settle()
+    expect(checked('ytmusic-player-queue-item')).toEqual([true, false])
+  })
+
+  it('skips a row whose href is not a valid URL without throwing', async () => {
+    const { checks } = setUp(
+      listItem('http://[invalid/watch?v=' + MINE) + listItem(`watch?v=${MINE}`),
+    )
+    expect(() => checks.scan()).not.toThrow()
+    await settle()
+    expect(checked('ytmusic-responsive-list-item-renderer')).toEqual([false, true])
+  })
 })

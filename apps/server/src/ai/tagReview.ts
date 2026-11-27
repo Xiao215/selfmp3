@@ -34,8 +34,8 @@ import { bare, chunks, tally } from './text.js'
  * returns is checked against the library.
  *
  * A request may point at songs instead of describing them ("tag this one",
- * "tag these 夜"): Ask's router names them by handle (`scope.ts`) and hands
- * them over, and only they are looked at.
+ * "tag these 夜"): Ask's `propose_tags` tool (`askTools.ts`) resolves the scope
+ * (`workingSet.ts`) and hands them over, and only they are looked at.
  */
 
 const VERSION = 3

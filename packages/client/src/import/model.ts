@@ -1,4 +1,5 @@
 import {
+  clamp01,
   formatDuration,
   extractUrls,
   fromSqliteTime,
@@ -441,7 +442,7 @@ export function stepFraction(job: Pick<ImportJob, 'status' | 'step' | 'progress'
     case 'resolving':
       return 0.1
     case 'downloading':
-      return 0.2 + 0.2 * Math.min(1, Math.max(0, (job.progress ?? 0) / 100))
+      return 0.2 + 0.2 * clamp01((job.progress ?? 0) / 100)
     case 'converting':
       return 0.45
     case 'lyrics':

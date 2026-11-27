@@ -17,9 +17,11 @@ export const ROW_MORE = 'data-row-more'
 
 /** The rows of `listKey` that are drawn, in the list's order. */
 function rowsOf(listKey: string): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(`[${SONG_ROW}]`)).filter(
-    row => row.getAttribute(SONG_ROW) === listKey,
-  )
+  const value =
+    typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(listKey)
+      : listKey.replace(/["\\]/g, '\\$&')
+  return Array.from(document.querySelectorAll<HTMLElement>(`[${SONG_ROW}="${value}"]`))
 }
 
 /** The row of `listKey` that `target` is in, or null. */

@@ -62,10 +62,9 @@ const FRONT_PAGE_MAX = 1120
 
 /**
  * The month as a page (docs/ui-mock `P33`–`P37`, `C16`): the period as one
- * picture, in a look chosen underneath it on a phone and above it on a
- * computer. A computer opens on the newspaper front page, a phone on Paper
- * (looks.model.ts), and either keeps the window chosen — a week, a month, all
- * time — as the looks change.
+ * picture, in a look chosen above it. A computer opens on the newspaper front
+ * page, a phone on Paper (looks.model.ts), and either keeps the window chosen
+ * — a week, a month, all time — as the looks change.
  *
  * Stats are the server's and nobody else's (statsSource.ts), so a cloud
  * library asks its server directly; when that server cannot be reached the
@@ -78,6 +77,11 @@ export function ReportScreen(): ReactNode {
   // card opens the week (`P06`) — and otherwise the month.
   const { range: asked } = useLocalSearchParams<{ range?: string }>()
   const [range, setRange] = useState<WrappedRange>(() => (isStatsPeriod(asked) ? asked : 'month'))
+  const [seenAsked, setSeenAsked] = useState(asked)
+  if (seenAsked !== asked) {
+    setSeenAsked(asked)
+    if (isStatsPeriod(asked)) setRange(asked)
+  }
   // Null until a look is picked, so the default follows the width it is drawn at.
   const [chosen, setChosen] = useState<LookId | null>(null)
   const frame: FrameState = {
@@ -131,7 +135,13 @@ function Report({ via, ...frame }: FrameState & { via: ServerConnection | undefi
   const backdropFor = useArt(ROW_COVER_SIZE)
   const { data: library } = useLibrary()
   const [sharing, setSharing] = useState(false)
-  const [shareError, setShareError] = useState<string | null>(null)
+  const [shareError, setShareError] = useState<{
+    look: LookId
+    range: WrappedRange
+    text: string
+  } | null>(null)
+  const currentShareError =
+    shareError?.look === frame.look && shareError.range === frame.range ? shareError.text : null
 
   const art = useCallback(
     (songId: number): string | null | undefined => {
@@ -168,7 +178,11 @@ function Report({ via, ...frame }: FrameState & { via: ServerConnection | undefi
     try {
       await saveLook(page.current, shareFileName(wrapped), LOOK_VIEWS[frame.look].size.width * 2)
     } catch (error) {
-      setShareError(failureText('Couldn’t save the image', error))
+      setShareError({
+        look: frame.look,
+        range: frame.range,
+        text: failureText('Couldn’t save the image', error),
+      })
     } finally {
       setSharing(false)
     }
@@ -226,7 +240,7 @@ function Report({ via, ...frame }: FrameState & { via: ServerConnection | undefi
 
   return shell(
     <>
-      {shareError ? <NoticeCard tone="error">{shareError}</NoticeCard> : null}
+      {currentShareError ? <NoticeCard tone="error">{currentShareError}</NoticeCard> : null}
       <LookStage
         pageRef={page}
         look={frame.look}
@@ -242,9 +256,9 @@ function Report({ via, ...frame }: FrameState & { via: ServerConnection | undefi
 
 /**
  * The page around the picture. A phone draws `P33`: back, the window and the
- * share in a row over the number one's blurred cover, the looks underneath.
- * A computer draws `C16`: the looks along the top, the window, Save as image
- * and the way back to Stats beside them.
+ * share in a row over the number one's blurred cover, with the looks above the
+ * picture. A computer draws `C16`: the looks along the top, the window, Save
+ * as image and the way back to Stats beside them.
  */
 function ReportFrame({
   range,

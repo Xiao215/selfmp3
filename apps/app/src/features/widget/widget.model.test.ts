@@ -74,9 +74,13 @@ describe('when to send a new snapshot', () => {
     )
   })
 
-  it('sends the cover of the playing song once it has one', () => {
+  it('sends the cover of the playing song once it has one, or when a cover changes', () => {
     const covered = widgetSnapshot({ ...base, coverOf: item => (item.id === 9 ? 'BBBB' : '') })
+    const updated = widgetSnapshot({ ...base, coverOf: item => (item.id === 9 ? 'CCCC' : '') })
     const bare = widgetSnapshot({ ...base, coverOf: () => '' })
     expect(snapshotChanged(bare, covered)).toBe(true)
+    expect(snapshotChanged(covered, updated)).toBe(true)
+    const nextTile = widgetSnapshot({ ...base, coverOf: item => (item.id === 1 ? 'ZZZZ' : '') })
+    expect(snapshotChanged(first, nextTile)).toBe(true)
   })
 })

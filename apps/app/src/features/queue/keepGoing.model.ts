@@ -31,6 +31,19 @@ export function keepGoingDue(queue: QueueState, playing: boolean): boolean {
 }
 
 /**
+ * Whether `after` is `before` with the upcoming songs taken off (`clearRest`,
+ * `removeFromQueue`) while the same song stays at the playhead: an explicit
+ * "stop after this one" that Keep going must not undo by filling right back in.
+ */
+export function trimmedToEnd(before: QueueState, after: QueueState): boolean {
+  if (before.index < 0 || after.index < 0) return false
+  const hadUpcoming = before.index < before.items.length - 1
+  const nowAtEnd = after.index === after.items.length - 1
+  const samePlaying = before.items[before.index] === after.items[after.index]
+  return hadUpcoming && nowAtEnd && samePlaying && after.items.length < before.items.length
+}
+
+/**
  * The songs to add: not in Up next or its Played already, not resting, those
  * that sound nearest the last few first. `vectorOf` is a song's packed vector,
  * or null where it has none.

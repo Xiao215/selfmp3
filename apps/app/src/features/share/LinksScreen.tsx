@@ -254,10 +254,14 @@ export function LinksScreen(): ReactNode {
                 onPress={() => {
                   close()
                   const text = selected.map(link => shareLinkUrl(linkAddress(), link)).join('\n')
-                  void copyText(text).then(done => {
-                    if (done)
-                      showToast(selected.length === 1 ? 'Link copied' : 'Links copied', 'good')
-                  })
+                  void copyText(text).then(done =>
+                    done
+                      ? showToast(selected.length === 1 ? 'Link copied' : 'Links copied', 'good')
+                      : showToast(
+                          selected.length === 1 ? 'Couldn’t copy it' : 'Couldn’t copy them',
+                          'error',
+                        ),
+                  )
                 }}
               />
             </>

@@ -39,7 +39,6 @@ jest.mock('./importSource', () => {
     refetchTools: () => Promise.resolve(),
     queue: { jobs: [], done: 0, pacing: null },
     invalidateQueue: () => Promise.resolve(),
-    invalidateLibrary: () => Promise.resolve(),
   }
   return { useImportSource: () => source }
 })

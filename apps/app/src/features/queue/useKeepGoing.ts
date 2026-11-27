@@ -4,7 +4,7 @@ import { useLibrary } from '@selfmp3/client'
 import { library as cloudLibrary, session as cloudSession } from '../../replica'
 import { usePlayer } from '../../player/PlayerProvider'
 import { useRoom } from '../room/room.store'
-import { keepGoingDue, keepGoingSongs } from './keepGoing.model'
+import { keepGoingDue, keepGoingSongs, trimmedToEnd } from './keepGoing.model'
 import { useKeepGoingOn } from './keepGoingPref'
 
 /**
@@ -22,10 +22,21 @@ export function useKeepGoing(): void {
   useEffect(() => {
     queueNow.current = queue
   }, [queue])
+  const prevQueue = useRef(queue)
   const askedFor = useRef<QueueState | null>(null)
 
   useEffect(() => {
-    if (!on || inRoom || !library) return
+    const before = prevQueue.current
+    prevQueue.current = queue
+    if (!on) {
+      askedFor.current = null
+      return
+    }
+    if (before !== queue && trimmedToEnd(before, queue)) {
+      askedFor.current = queue
+      return
+    }
+    if (inRoom || !library) return
     if (!keepGoingDue(queue, isPlaying) || askedFor.current === queue) return
     askedFor.current = queue
     void (async () => {

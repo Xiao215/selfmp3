@@ -5,6 +5,7 @@ import { Circle, ClipPath, Defs, G, Polygon, Rect, Svg } from 'react-native-svg'
 import { radius, space, withAlpha } from '@selfmp3/client'
 import { useLayoutValue } from '../../shell/useLayout'
 import { bodyText, pageFrame, pageTitle } from '../../ui/surfaces'
+import { useSvgId } from '../../ui/useSvgId'
 import { BackButton } from '../../ui/components/BackButton'
 import { BrandMark } from '../../ui/components/BrandMark'
 import { Button } from '../../ui/components/Button'
@@ -103,6 +104,8 @@ const TEAR_BOTTOM = [
  */
 function Sleeve({ size, trouble }: { size: number; trouble: LinkTrouble }): ReactNode {
   const { theme } = useUnistyles()
+  const tornTop = useSvgId('torntop')
+  const tornBottom = useSvgId('tornbottom')
   const c = theme.colors
   const disc = size * 0.46
   const at = (points: number[][]): string =>
@@ -131,16 +134,16 @@ function Sleeve({ size, trouble }: { size: number; trouble: LinkTrouble }): Reac
         ) : trouble === 'torn' ? (
           <>
             <Defs>
-              <ClipPath id="tornTop">
+              <ClipPath id={tornTop}>
                 <Polygon points={`0,0 ${size},0 ${at(TEAR_TOP)}`} />
               </ClipPath>
-              <ClipPath id="tornBottom">
+              <ClipPath id={tornBottom}>
                 <Polygon points={`${at(TEAR_BOTTOM)} ${size},${size} 0,${size}`} />
               </ClipPath>
             </Defs>
-            {sleeve('tornTop')}
+            {sleeve(tornTop)}
             <G opacity={0.7} transform={`translate(4 7) rotate(3 ${size / 2} ${size})`}>
-              {sleeve('tornBottom')}
+              {sleeve(tornBottom)}
             </G>
           </>
         ) : (

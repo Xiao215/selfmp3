@@ -13,11 +13,12 @@ export interface KeyValueStore {
   /**
    * Read, change and write one key with nothing getting in between.
    *
-   * The replica's outbox is changed this way, and the worker is not the only
-   * context of this origin: a popup open at the same moment would otherwise be
-   * able to read the outbox, and the worker write over what it added — or hand
-   * out the same log sequence number twice, the one thing the bucket's format
-   * cannot survive. One IndexedDB transaction is what makes that impossible.
+   * Two calls in the worker can overlap across `await` — a watcher tick reading
+   * the queue while `add` records a new batch, or two imports touching the
+   * replica's outbox or `recent.ts` at once — and a separate `read` then
+   * `write` would let the slower one write over what landed in the gap, or hand
+   * out the same log sequence number twice. One IndexedDB `readwrite`
+   * transaction serialises them.
    */
   update(key: string, change: (current: unknown) => unknown): Promise<unknown>
 }

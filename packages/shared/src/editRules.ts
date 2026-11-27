@@ -1,4 +1,5 @@
 import { hueFromString } from './format.js'
+import { clamp } from './math.js'
 import type { EditRefusal, PlaylistKind } from './schemas/playlist.js'
 import type { SmartRules } from './schemas/smart.js'
 import { sameTagName } from './sync.js'
@@ -53,7 +54,7 @@ export function insertedAt<T>(
 ): T[] {
   const already = new Set(current)
   const added = [...new Set(incoming)].filter(item => !already.has(item))
-  const at = Math.min(Math.max(position, 0), current.length)
+  const at = clamp(position, 0, current.length)
   return [...current.slice(0, at), ...added, ...current.slice(at)]
 }
 

@@ -37,7 +37,7 @@ export function useUsageReport(): void {
       }
     }
     const look = (): void => {
-      looks = looks.then(send)
+      looks = looks.then(send, send).catch(() => undefined)
     }
     look()
     const timer = setInterval(look, LOOK_EVERY_MS)

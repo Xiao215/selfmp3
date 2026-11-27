@@ -22,5 +22,6 @@ export function onTagPage(pathname: string, name: string): boolean {
   } catch {
     // A stray "%" that is not an escape: the address as it stands is the name.
   }
-  return decoded.trim().toLowerCase() === name.trim().toLowerCase()
+  const normalize = (value: string): string => value.trim().replace(/\s+/g, ' ').toLowerCase()
+  return normalize(decoded) === normalize(name)
 }

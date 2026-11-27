@@ -73,6 +73,9 @@ import { useFadeMotion } from '../../ui/rowMotion'
  */
 export function NowPlayingScreen(): ReactNode {
   const { wide } = useLayoutFlags()
+  // Turned from a phone's layout to a computer's while the route is already open.
+  const [wasPhone, setWasPhone] = useState(!wide)
+  if (!wide && !wasPhone) setWasPhone(true)
   const songId = usePlayingSongId()
   const router = useRouter()
   const { song: songParam } = useLocalSearchParams<{ song?: string }>()
@@ -93,7 +96,7 @@ export function NowPlayingScreen(): ReactNode {
   // Up next opened a sheet nobody could see (`Shell`'s `covered`). In a
   // browser the page is inside the shell, whose own are drawn over it.
   return wide ? (
-    <NowPlayingStage />
+    <NowPlayingStage alreadyOpen={wasPhone} />
   ) : (
     <OverlayProvider>
       <PhoneNowPlaying />

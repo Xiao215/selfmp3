@@ -341,6 +341,8 @@ export function toTracks(
 
 /** A timed line: its stamps, then its words. */
 const TIMED = /^((?:\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+)\s*(.*)$/
+/** An LRC header tag like `[by:…]` or `[ar:…]`. */
+const TAG = /^\[[a-zA-Z_]+:.*\]$/
 /** "作词 : 唐恬", "制作人：钱雷", "Producer: X" — a role, a colon, a name. */
 const CREDIT = /^[^\s:：]{1,12}\s*[:：]\s*\S/
 
@@ -348,27 +350,33 @@ const CREDIT = /^[^\s:：]{1,12}\s*[:：]\s*\S/
  * The words without the credits 网易云 writes as lyric lines.
  *
  * Its lyrics open — and often close — with who wrote, arranged, mixed and
- * mastered the song, each as a timed line: "[00:00.463] 作曲 : 钱雷". Shown
- * as words they scroll past as the song's first lines. A credit is a short
- * role, a colon and a name; only a run of them at the start or the end goes,
- * so a sung line with a colon in it ("He said: …") is never taken for one.
+ * mastered the song, timed ("[00:00.463] 作曲 : 钱雷") or plain. Shown as
+ * words they scroll past as the song's first lines. A credit is a short role,
+ * a colon and a name; only a run of them at the start or the end goes, so a
+ * sung line with a colon in it ("He said: …") is never taken for one.
  */
 export function withoutCredits(lrc: string): string {
   const lines = lrc.split(/\r?\n/)
+  const timed = lines.some(line => TIMED.test(line.trim()))
   const isCredit = (line: string): boolean => {
-    const timed = TIMED.exec(line.trim())
-    const words = (timed ? (timed[2] ?? '') : line).trim()
+    const match = TIMED.exec(line.trim())
+    const words = (match ? (match[2] ?? '') : line).trim()
     return words.length > 0 && CREDIT.test(words)
   }
-  // Untimed header lines ("[by:…]") and blanks are left where they are; only timed credits go.
-  const isLyric = (line: string): boolean => TIMED.test(line.trim()) && !isCredit(line)
+  // Header lines ("[by:…]") and blanks inside the song stay; leading/trailing credits go.
+  const isLyric = (line: string): boolean => {
+    const trimmed = line.trim()
+    if (timed) return TIMED.test(trimmed) && !isCredit(trimmed)
+    return trimmed !== '' && !TAG.test(trimmed) && !isCredit(trimmed)
+  }
   const first = lines.findIndex(isLyric)
   if (first === -1) return ''
   let last = lines.length - 1
   while (last > first && !isLyric(lines[last] ?? '')) last--
-  const kept = lines.filter(
-    (line, index) =>
-      (index >= first && index <= last) || (!TIMED.test(line.trim()) && line.trim() !== ''),
-  )
+  const kept = lines.filter((line, index) => {
+    if (index >= first && index <= last) return true
+    const trimmed = line.trim()
+    return timed ? !TIMED.test(trimmed) && trimmed !== '' : TAG.test(trimmed)
+  })
   return kept.join('\n').trim()
 }

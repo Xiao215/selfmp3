@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
+import { base64ToBytes, bytesToBase64 } from './base64.js'
 import {
-  base64ToBytes,
-  bytesToBase64,
   isYtProxyPage,
   isYtProxyUrl,
   sapisidHash,

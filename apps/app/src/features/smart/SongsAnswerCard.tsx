@@ -19,7 +19,7 @@ import { keepAnswer, useKeptAnswer } from './answers.store'
 import { listChange } from './askTurns.model'
 import { answerSongs, describeNotes } from './smart.model'
 import { useSmartServer } from './useSmartServer'
-import { usePlayAsItComes, useSaveAnswer } from './useAnswerLead'
+import { saveAnswerLabel, useSaveAnswer } from './useAnswerLead'
 import { Press } from '../../ui/components/Press'
 import { rowTitle, textColumn, lineSub } from '../../ui/surfaces'
 
@@ -39,16 +39,15 @@ export interface ChangedFrom {
  * Play next instead. Asked while Search is adding to a room (A2), it adds them
  * to the room.
  *
- * It does what the words led with: the reply's first list asked to play plays
- * as it comes (`playNow`), and one asked to keep leads with Save. Made from an
- * earlier list ("less anime"), it says how many songs went and came, so each
- * card stays the list as it was at that point of the conversation.
+ * One asked to keep leads with Save; otherwise ▶ waits for a press rather than
+ * starting by itself. Made from an earlier list ("less anime"), it says how
+ * many songs went and came, so each card stays the list as it was at that
+ * point of the conversation.
  */
 export function SongsAnswerCard({
   answer,
   text,
   onPlayed,
-  playNow = false,
   onOpenHere,
   openId = null,
   changedFrom = null,
@@ -57,8 +56,6 @@ export function SongsAnswerCard({
   text: string
   /** After Play or Play next: Search has done its job. */
   onPlayed: () => void
-  /** Played as it comes: the first list of a reply asked to play. */
-  playNow?: boolean
   /** Opens its list beside the reply's cards, instead of as a page. */
   onOpenHere?: (keptId: string) => void
   /** The list open beside the conversation: this card is lit when it is this one. */
@@ -82,7 +79,6 @@ export function SongsAnswerCard({
   const seconds = songs.reduce((sum, song) => sum + song.duration, 0)
   const next = answer.lead === 'next'
   const room = useContext(AddingToRoom)
-  usePlayAsItComes(id, ids, playNow && !room)
   const { save, saving, saved } = useSaveAnswer(result, ids)
   const isOpen = openId === id
   // Counted on the server's ids, as the earlier list was told.
@@ -173,7 +169,7 @@ export function SongsAnswerCard({
         // Asked to keep: the one Save, of exactly these songs, by the list's name.
         <Button
           label={saved !== null ? 'Saved' : saving ? 'Saving…' : 'Save'}
-          accessibilityLabel={`Save as “${result.understanding.name}”`}
+          accessibilityLabel={saveAnswerLabel(result.understanding.name, saving, saved)}
           variant="primary"
           disabled={saving || saved !== null}
           onPress={() => void save()}
@@ -205,7 +201,7 @@ const styles = StyleSheet.create(theme => ({
     borderRadius: radius.card,
     backgroundColor: theme.colors.surface2,
   },
-  // Open beside the cards: lit as the log's line for the answer shown is.
+  // Open beside the conversation: lit while its list is the one shown there.
   cardOpen: { backgroundColor: theme.colors.accentPill },
   opens: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.md },
   text: textColumn,

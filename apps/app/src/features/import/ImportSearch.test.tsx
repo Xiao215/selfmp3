@@ -74,7 +74,6 @@ jest.mock('./importSource', () => {
         history: undefined,
         invalidateQueue: () => Promise.resolve(),
         editQueue: () => undefined,
-        invalidateLibrary: () => Promise.resolve(),
       }
       return source
     },
@@ -285,5 +284,33 @@ describe('Import’s search page', () => {
     expect(await screen.findByText('Could not search')).toBeTruthy()
     await fireEvent.press(screen.getByText('Try again'))
     expect(await screen.findByText('安達組合')).toBeTruthy()
+  })
+
+  it('does not shift an open card onto a kept song when a new search prepends picked rows', async () => {
+    mockSearch.mockImplementation((query: string) =>
+      Promise.resolve({
+        items:
+          query === 'first'
+            ? [
+                { ...song('a', '孤勇者', '陈奕迅'), url: 'https://open.example/a' },
+                { ...song('b', '孤勇者 (现场)', '安達組合'), url: 'https://open.example/b' },
+              ]
+            : [
+                { ...song('b', '孤勇者 (现场)', '安達組合'), url: 'https://open.example/b' },
+                { ...song('c', 'ヒッチコック', 'ヨルシカ'), url: 'https://open.example/c' },
+              ],
+      }),
+    )
+    mockParams.q = 'first'
+    await draw('search')
+    await fireEvent.press(await screen.findByLabelText('Select 孤勇者'))
+    await fireEvent.press(screen.getByLabelText('孤勇者 (现场), 安達組合'))
+    expect(screen.getByDisplayValue('孤勇者 (现场)')).toBeTruthy()
+
+    await type('second')
+    expect(await screen.findByText('ヨルシカ')).toBeTruthy()
+    // 孤勇者 stayed at index 0 under Picked, and 孤勇者 (现场) stayed the one open card.
+    expect(screen.getByDisplayValue('孤勇者 (现场)')).toBeTruthy()
+    expect(screen.queryByDisplayValue('孤勇者')).toBeNull()
   })
 })

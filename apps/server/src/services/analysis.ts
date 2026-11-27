@@ -22,6 +22,7 @@ import type { MotionStore } from './motionStore.js'
 import { utcDay } from './metrics.js'
 import { ModelUnavailableError, type SoundService } from '../sound/sound.js'
 import { Gate } from '../util/gate.js'
+import { pcmFloats } from '../util/pcm.js'
 
 /**
  * Background audio analysis.
@@ -651,10 +652,7 @@ async function decode(file: string, duration: number): Promise<Float32Array> {
   if (result.code !== 0 && total === 0) throw ffmpegFailure(result)
 
   const buffer = Buffer.concat(chunks, total)
-  // Float32Array needs 4-byte alignment; a fresh copy guarantees it.
-  const aligned = new Float32Array(Math.floor(buffer.length / 4))
-  for (let i = 0; i < aligned.length; i++) aligned[i] = buffer.readFloatLE(i * 4)
-  return aligned
+  return pcmFloats(buffer)
 }
 
 /**
@@ -694,8 +692,7 @@ async function measureMotion(file: string): Promise<MotionCurveData> {
       const bytes = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk
       const whole = Math.floor(bytes.length / 4)
       const count = Math.min(whole, maxSamples - samples)
-      const pcm = new Float32Array(count)
-      for (let i = 0; i < count; i++) pcm[i] = bytes.readFloatLE(i * 4)
+      const pcm = pcmFloats(bytes, count)
       carry = Buffer.from(bytes.subarray(whole * 4))
       samples += count
       builder.push(pcm)

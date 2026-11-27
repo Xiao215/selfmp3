@@ -53,7 +53,15 @@ import {
 } from './nowPlaying.model'
 import { useLayoutFlags } from '../../shell/useLayout'
 import { PLAYER_BAR_HEIGHT } from '../../shell/PlayerBar'
-import { ease, motionMs, nativeDriver, timing, useFade, usePresence } from '../../ui/motion'
+import {
+  ease,
+  motionMs,
+  nativeDriver,
+  timing,
+  useFade,
+  useMotionReduced,
+  usePresence,
+} from '../../ui/motion'
 import { MOVE_MS } from '../../ui/motion.model'
 import { takeCoverHandoff, type CoverFrame } from '../../ui/coverHandoff'
 import { StageLyrics } from './StageLyrics'
@@ -104,8 +112,21 @@ import { Fold } from '../../ui/components/Fold'
  * The page covers the sidebar but not the player bar, so play and pause never
  * move under your hand. Which tab and mode are showing live in the address.
  */
-export function NowPlayingStage(): ReactNode {
+export function NowPlayingStage({
+  alreadyOpen = false,
+}: {
+  alreadyOpen?: boolean
+} = {}): ReactNode {
   const router = useRouter()
+  const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>()
+  const [settled, setSettled] = useState(alreadyOpen)
+  if (alreadyOpen && !settled) setSettled(true)
+  useEffect(() => {
+    if (!stackMoves) return
+    return navigation.addListener('transitionEnd', event => {
+      if (!event.data.closing) setSettled(true)
+    })
+  }, [navigation])
   const params = useLocalSearchParams<{ tab?: string; mode?: string }>()
   const tab = parseTab(params.tab)
   const mode = parseMode(params.mode)
@@ -123,6 +144,8 @@ export function NowPlayingStage(): ReactNode {
           tab={tab}
           mode={mode}
           tagging={tagging}
+          alreadySettled={settled}
+          onSettled={() => setSettled(true)}
           onClose={close}
           onRemove={onRemove}
           onTab={next => router.setParams({ tab: next })}
@@ -263,6 +286,8 @@ function Stage({
   tab,
   mode,
   tagging,
+  alreadySettled,
+  onSettled,
   onClose,
   onRemove,
   onTab,
@@ -272,6 +297,8 @@ function Stage({
   tab: StageTab
   mode: PageMode
   tagging: Tagging
+  alreadySettled: boolean
+  onSettled: () => void
   onClose: () => void
   onRemove: (song: Song) => void
   onTab: (tab: StageTab) => void
@@ -283,6 +310,10 @@ function Stage({
   const { finePointer } = useLayoutFlags()
   const player = usePlayer()
   const router = useRouter()
+  const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>()
+  const reduced = useMotionReduced()
+  const alreadyHere =
+    stackMoves && (reduced || alreadySettled || (navigation.getState?.()?.routes.length ?? 0) <= 1)
   const artFor = useArt()
   const lyrics = useSongWords(song)
   const uri = artFor(song)
@@ -297,7 +328,8 @@ function Stage({
   const tagsButtonRef = useRef<View>(null)
   // The tag window hangs from its button, so play-and-tag raises it only once
   // the page has come to rest: measured mid-rise, it sat below its button.
-  const [entered, setEntered] = useState(false)
+  const [entered, setEntered] = useState(alreadyHere)
+  if (alreadyHere && !entered) setEntered(true)
   // Focus has no tag button to hang it from: play-and-tag waits for the full page.
   const tagEditor = useTagEditor(tagging, entered && mode !== 'focus')
 
@@ -323,7 +355,6 @@ function Stage({
   // and then slid that empty ground down off the library like a blind, which
   // looked like Home being drawn again from the top (Xiao's recording,
   // 2026-09-21).
-  const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>()
   const [shown] = useState(() => new Animated.Value(stackMoves ? 1 : 0))
   // The page's arrival, as native nodes built once: made in the render, each
   // render dropped and rebuilt the animated node behind the whole page.
@@ -333,20 +364,46 @@ function Stage({
   }))
   useEffect(() => {
     if (stackMoves) {
+      // Under Reduce Motion (`animation: 'none'`), or when Stage mounts onto a
+      // route that is already at rest (cold open, turning an iPad wide, or a
+      // song loading after EmptyNowPlaying), the stack plays no slide and
+      // never fires transitionStart or transitionEnd.
+      if (alreadyHere) {
+        setStageArriving(true)
+        return () => setStageArriving(false)
+      }
       // The navigator says when its slide starts and when it is over. Only it
       // knows: the slide begins when the native side is ready and runs on its
       // own clock, and a timer counted from here was a quarter of a second
       // early on an iPad. The end counts as a start too, should the start
-      // have come before this was listening.
+      // have come before this was listening; if neither ever fires on an
+      // already-focused route, hand off after `placeHandOff` (`useHeroGrow`).
+      let lateStart: ReturnType<typeof setTimeout> | null = null
+      let lateEnd: ReturnType<typeof setTimeout> | null = null
+      if (navigation.isFocused?.() !== false) {
+        lateStart = setTimeout(() => setStageArriving(true), MOVE_MS.placeHandOff)
+        lateEnd = setTimeout(() => {
+          onSettled()
+          setStageArriving(true)
+          setEntered(true)
+        }, MOVE_MS.placeHandOff + MOVE_MS.nowPlaying)
+      }
       const offStart = navigation.addListener('transitionStart', event => {
-        if (!event.data.closing) setStageArriving(true)
+        if (event.data.closing) return
+        if (lateStart) clearTimeout(lateStart)
+        setStageArriving(true)
       })
       const offEnd = navigation.addListener('transitionEnd', event => {
         if (event.data.closing) return
+        if (lateStart) clearTimeout(lateStart)
+        if (lateEnd) clearTimeout(lateEnd)
+        onSettled()
         setStageArriving(true)
         setEntered(true)
       })
       return () => {
+        if (lateStart) clearTimeout(lateStart)
+        if (lateEnd) clearTimeout(lateEnd)
         offStart()
         offEnd()
         setStageArriving(false)
@@ -378,7 +435,7 @@ function Stage({
       setStageExit(null)
       setStageArriving(false)
     }
-  }, [shown, navigation])
+  }, [shown, navigation, alreadyHere, onSettled])
   const width = size?.width ?? window.width
   // The page runs on under the player bar (`stagePage`), so what it lays out
   // in is its own height less the bar's, whether the bar is showing or not.
@@ -877,7 +934,7 @@ function StageUpNext({
               size={coverSize.rowDense}
             />
             <View style={styles.upNextText}>
-              <Text style={styles.upNextLabel}>NEXT · IN {nextIn} S</Text>
+              <Text style={styles.upNextLabel}>{`Next · in ${nextIn} s`}</Text>
               <Text style={styles.upNextTitle} numberOfLines={1}>
                 {upNext.title}
               </Text>

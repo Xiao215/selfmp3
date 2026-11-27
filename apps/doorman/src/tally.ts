@@ -43,7 +43,11 @@ export function tallyOf(ctx: Context): Tally {
     return response.status === 204 ? null : response.json()
   }
   const post = (path: string, body: unknown): Promise<unknown> =>
-    ask(path, { method: 'POST', body: JSON.stringify(body) })
+    ask(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
   const today = (): string => utcDay(ctx.now())
   return {
     count: (...names) => {

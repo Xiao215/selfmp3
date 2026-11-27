@@ -244,6 +244,7 @@ export class DownloadQueue {
     }
     this.#transfer = null
     this.#pausedSongId = null
+    this.#failures = 0
   }
 
   /**

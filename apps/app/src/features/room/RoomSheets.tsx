@@ -196,10 +196,11 @@ function Start(): ReactNode {
   const start = useRoomStart()
   const from = startingSongs(start, player.current)
   const [busy, setBusy] = useState(false)
-  const [joining, setJoining] = useState(!me)
+  const [askedJoin, setAskedJoin] = useState(false)
+  const joining = !me || askedJoin
 
   const begin = async (): Promise<void> => {
-    if (!me) return
+    if (!me || busy) return
     setBusy(true)
     try {
       const songs = from.ids
@@ -228,6 +229,7 @@ function Start(): ReactNode {
       void addInOrder(rest)
     } catch (error) {
       takeRoomOpened()
+      setRoomStartHint(null)
       sayRoomFailure(error)
     } finally {
       setBusy(false)
@@ -274,11 +276,11 @@ function Start(): ReactNode {
         <Text style={styles.centred}>Sign in to start a room of your own.</Text>
       )}
       {joining ? (
-        <JoinByCode autoFocus={me !== null && me !== undefined} />
+        <JoinByCode autoFocus={askedJoin && me !== null && me !== undefined} />
       ) : (
         <Press
           feedback="dim"
-          onPress={() => setJoining(true)}
+          onPress={() => setAskedJoin(true)}
           accessibilityRole="button"
           accessibilityLabel="Have a code? Join a room"
           testID="room-join-open"

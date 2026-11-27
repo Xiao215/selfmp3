@@ -8,9 +8,10 @@ import { isMessage, NULL_BODY, type FrameMessage, type PageMessage } from './pro
 import { messageOf } from '@selfmp3/shared'
 
 /**
- * The sandbox frame (protocol.ts): youtubei.js, YouTube's player script and
- * BotGuard, run where they cannot reach the app's page. Bundled on its own
- * into the app's `public/yt-sandbox.js` and loaded by `yt-sandbox.html`.
+ * The sandbox frame (protocol.ts): youtubei.js and YouTube's player script,
+ * run where they cannot reach the app's page (BotGuard runs in the page
+ * itself and hands over PO tokens; see `pageMinter`). Bundled on its own into
+ * the app's `public/yt-sandbox.js` and loaded by `yt-sandbox.html`.
  *
  * Every request goes through the page (`relayFetch`), which hands it to the
  * extension; nothing here can reach YouTube, or anything else, by itself.

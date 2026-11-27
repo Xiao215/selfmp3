@@ -172,6 +172,39 @@ const SURFACES = [
     member: /^ {2}(?:readonly )?(\w+)\??[(:]/gm,
     readers: ['packages/client/', 'apps/app/'],
   },
+  {
+    // Cloud session and library ports.
+    file: 'packages/replica/src/session.ts',
+    within: [/^export interface CloudSessionApi \{$/m, /^\}$/m],
+    member: /^ {2}(\w+): /gm,
+    readers: ['packages/replica/', 'apps/app/'],
+  },
+  {
+    file: 'packages/replica/src/library.ts',
+    within: [/^export interface CloudLibraryApi extends LibraryFilesApi \{$/m, /^\}$/m],
+    member: /^ {2}(\w+): /gm,
+    readers: ['packages/replica/', 'apps/app/'],
+  },
+  {
+    file: 'packages/replica/src/libraryFiles.ts',
+    within: [/^export interface LibraryFilesApi \{$/m, /^\}$/m],
+    member: /^ {2}(\w+): /gm,
+    readers: ['packages/replica/', 'apps/app/'],
+  },
+  {
+    // Preload surface between the desktop shell and the renderer.
+    file: 'packages/desktop-bridge/src/bridge.ts',
+    within: [/^export interface DesktopBridge \{$/m, /^\}$/m],
+    member: /^ {2}(?:readonly )?(\w+)[(:]/gm,
+    readers: ['packages/desktop-bridge/', 'apps/desktop/', 'apps/app/'],
+  },
+  {
+    // Client-side YouTube downloader surface.
+    file: 'packages/ytclient/src/keptSongs.ts',
+    within: [/^interface DeviceDownloader \{$/m, /^\}$/m],
+    member: /^ {2}(\w+)\(/gm,
+    readers: ['packages/ytclient/', 'apps/app/'],
+  },
 ]
 
 /**

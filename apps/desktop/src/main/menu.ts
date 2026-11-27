@@ -112,7 +112,7 @@ export function buildMenu(window_: () => BrowserWindow | null, showWindow: () =>
                 // The same call Settings makes, so both see one answer. What it
                 // can do about a newer version depends on the signing tier, and
                 // the status says which — see src/main/updates.ts.
-                click: () => void check(window_()),
+                click: () => void check(window_),
               },
               { type: 'separator' as const },
               ...APP_MENU_ITEMS.map(item => ({

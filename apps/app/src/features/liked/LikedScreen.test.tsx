@@ -40,7 +40,9 @@ jest.mock('../../shell/useLayout', () => {
   }
 })
 jest.mock('../../offline/useArt', () => ({ useArt: () => () => null }))
-jest.mock('../../ui/useSongColor', () => ({ useSongColor: () => ({ color: null }) }))
+jest.mock('../../ui/useSongColor', () => ({
+  useSongColor: () => ({ color: '#7a9eff', tint: '#7a9eff' }),
+}))
 jest.mock('../../ui/useBackTo', () => ({
   goBack: jest.fn(),
   usePageBack: () => ({ shown: false }),

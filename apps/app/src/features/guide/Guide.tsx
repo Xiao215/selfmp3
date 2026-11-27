@@ -4,11 +4,11 @@ import type { ReactNode } from 'react'
 import { Animated, Easing, Pressable, Text, View, useWindowDimensions } from 'react-native'
 import { StyleSheet } from 'react-native-unistyles'
 import { Defs, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg'
-import { leading, motion, space, type } from '@selfmp3/client'
+import { darkPalette, leading, motion, space, type, withAlpha } from '@selfmp3/client'
 import { useOverlay } from '../../shell/Overlay'
 import { useEscape } from '../../shell/useEscape'
 import { useLayoutFlags } from '../../shell/useLayout'
-import { nativeDriver, useMotionReduced, usePresence } from '../../ui/motion'
+import { motionMs, nativeDriver, useMotionReduced, usePresence } from '../../ui/motion'
 import { Music } from '../../ui/components/Icons'
 import { useSvgId } from '../../ui/useSvgId'
 import { holeAround, layerPath, placeWords, type Box } from './guide.model'
@@ -43,9 +43,10 @@ interface GuideStep {
 const ROUND_MS = 3400
 
 /** Always dark, whatever the theme: the spotlight only reads against a dark room. */
-const LAYER = 'rgba(5, 6, 10, 0.86)'
-const INK = '#ffffff'
-const INK_SOFT = 'rgba(255, 255, 255, 0.74)'
+const DARK = darkPalette()
+const LAYER = withAlpha(DARK.surface0, 0.86)
+const INK = DARK.onArt
+const INK_SOFT = withAlpha(INK, 0.74)
 
 const TOUCH = 30
 /** The touch's middle, so its middle and not its corner lands on the spot. */
@@ -194,7 +195,7 @@ export function Guide({
     const round = Animated.loop(
       Animated.timing(guide.demo, {
         toValue: 1,
-        duration: ROUND_MS,
+        duration: motionMs(ROUND_MS),
         easing: Easing.linear,
         useNativeDriver: nativeDriver,
       }),
@@ -490,7 +491,12 @@ function Streak({
 function PointerShape(): ReactNode {
   return (
     <Svg width={POINTER} height={POINTER} viewBox="0 0 24 24">
-      <Path d="M4 2l14 11h-7l4 8-3 1.5-4-8-4 4z" fill={INK} stroke="#0b0d12" strokeWidth={1} />
+      <Path
+        d="M4 2l14 11h-7l4 8-3 1.5-4-8-4 4z"
+        fill={INK}
+        stroke={DARK.surface0}
+        strokeWidth={1}
+      />
     </Svg>
   )
 }
@@ -507,7 +513,7 @@ const styles = StyleSheet.create({
   sub: { color: INK_SOFT, fontSize: type.sub, lineHeight: leading.sub, textAlign: 'center' },
   left: { textAlign: 'left' },
   steps: { flexDirection: 'row', gap: 6, marginTop: space.sm },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.3)' },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: withAlpha(INK, 0.3) },
   dotOn: { backgroundColor: INK },
   ring: {
     position: 'absolute',
@@ -529,18 +535,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     height: 30,
     borderRadius: 8,
-    backgroundColor: '#2a2e3a',
+    backgroundColor: DARK.surfaceSelected,
   },
-  ghostLine: { width: 72, height: 6, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.5)' },
+  ghostLine: { width: 72, height: 6, borderRadius: 3, backgroundColor: withAlpha(INK, 0.5) },
   ghostHand: { position: 'absolute', left: 0, top: 0 },
   touch: {
     width: TOUCH,
     height: TOUCH,
     borderRadius: TOUCH / 2,
     borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.95)',
-    backgroundColor: 'rgba(255, 255, 255, 0.42)',
-    boxShadow: '0 4px 14px rgba(0, 0, 0, 0.45)',
+    borderColor: withAlpha(INK, 0.95),
+    backgroundColor: withAlpha(INK, 0.42),
+    boxShadow: `0 4px 14px ${DARK.floatShadow}`,
   },
   streak: { position: 'absolute', borderRadius: STREAK / 2, overflow: 'hidden' },
 })

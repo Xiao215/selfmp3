@@ -65,7 +65,7 @@ export function SourceChoice({
             disabled={false}
             onPress={() => onSource(index, 'youtube')}
           />
-          {item.source === 'youtube' && (match === 'none' || match === 'unsure') ? (
+          {item.source === 'youtube' && match !== null && match !== 'looking' ? (
             <Button label="Look again" variant="text" onPress={() => onLookAgain(index)} />
           ) : null}
         </View>

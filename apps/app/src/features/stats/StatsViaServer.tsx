@@ -23,28 +23,32 @@ import type { StatsPeriod } from './stats.model'
  */
 export function StatsViaServer(): ReactNode {
   const { fromCloud } = useConnection()
-  if (!fromCloud) return <StatsScreen />
-  return <CloudStats />
+  const [period, setPeriod] = useState<StatsPeriod>('month')
+  if (!fromCloud) return <StatsScreen period={period} onPeriod={setPeriod} />
+  return <CloudStats period={period} onPeriod={setPeriod} />
 }
 
-function CloudStats(): ReactNode {
+function CloudStats({
+  period,
+  onPeriod,
+}: {
+  period: StatsPeriod
+  onPeriod: (period: StatsPeriod) => void
+}): ReactNode {
   const reach = useServerDirect()
   const { data: library } = useLibrary()
   /*
    * The frame is drawn here too, rather than an empty page: the heading and
    * the window are there while the server is looked for, so what arrives
-   * fills a page that is already the right shape.
-   *
-   * Its own window, because the page below it has its own. A server going
-   * away mid-view therefore starts it over — rare enough, and the page has to
-   * change under you anyway.
+   * fills a page that is already the right shape, keeping the chosen window
+   * across connection changes.
    */
-  const [period, setPeriod] = useState<StatsPeriod>('month')
-
-  if (reach.state === 'reachable') return <StatsScreen via={reach.connection} />
+  if (reach.state === 'reachable') {
+    return <StatsScreen via={reach.connection} period={period} onPeriod={onPeriod} />
+  }
 
   return (
-    <StatsFrame period={period} onPeriod={setPeriod} testID="stats-screen">
+    <StatsFrame period={period} onPeriod={onPeriod} testID="stats-screen">
       <ServerAway
         reach={reach}
         need="stats"

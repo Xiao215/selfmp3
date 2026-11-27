@@ -1,5 +1,5 @@
 /*
- * The owner's admin page (docs/features/admin.md): Data and People.
+ * The owner's admin page (docs/features/admin.md): Data, People and iPhones.
  *
  * Plain browser JavaScript with no build step. Everything is asked of this
  * page's own address (`/api/admin/*`); the server asks the doorman for what
@@ -124,12 +124,21 @@ async function ask(path, init) {
   return body
 }
 
+let dataSeq = 0
+
 async function loadData() {
+  const seq = ++dataSeq
+  const days = state.days
   try {
-    state.data = await ask(`/api/admin/data?days=${state.days}`)
+    const data = await ask(`/api/admin/data?days=${days}`)
+    if (seq !== dataSeq) return false
+    state.data = data
     state.dataError = null
+    return true
   } catch (error) {
+    if (seq !== dataSeq) return false
     state.dataError = error.message
+    return true
   }
 }
 
@@ -526,17 +535,22 @@ function line({ days, values, color, name, format, max: fixedMax, marks = [], ma
     }
     hit.addEventListener('pointermove', event => {
       const box = hit.getBoundingClientRect()
+      if (!box.width || days.length === 0) return
       const ratio = (event.clientX - box.left) / box.width
-      at(Math.round(ratio * (days.length - 1)), event)
+      const i = Math.min(days.length - 1, Math.max(0, Math.round(ratio * (days.length - 1))))
+      at(i, event)
     })
     hit.addEventListener('keydown', event => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (days.length === 0 || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
       event.preventDefault()
       const step = event.key === 'ArrowRight' ? 1 : -1
       const next = Math.min(days.length - 1, Math.max(0, focused + step))
       at(next, pointAt(next))
     })
-    hit.addEventListener('focus', () => at(focused, pointAt(focused)))
+    hit.addEventListener('focus', () => {
+      if (days.length === 0) return
+      at(focused, pointAt(focused))
+    })
     const leave = () => {
       cross.setAttribute('visibility', 'hidden')
       dot.setAttribute('visibility', 'hidden')
@@ -907,7 +921,7 @@ function dataView() {
         day(d.day, true),
         fmt(d.done),
         fmt(d.failed),
-        fmt(imports.held[i].count),
+        fmt(imports.held[i]?.count ?? 0),
       ]),
     },
   })
@@ -1077,7 +1091,7 @@ function dataView() {
   return `${header}
     <div class="with-index"><div class="index-main">
     ${state.dataError ? `<p class="notice bad">${escape(state.dataError)}</p>` : ''}
-    <div id="overview" class="anchor">${stats}</div>
+    <div id="overview">${stats}</div>
     <section class="section" id="import"><h2 class="section-title">Music import</h2>
       ${perDay}
       <div class="grid2">${errorCard}${medianCard}</div>
@@ -1380,10 +1394,13 @@ async function go(tab, { push = true } = {}) {
   state.tab = tab
   if (push) history.pushState(null, '', `/${tab}`)
   render({ entering: true })
-  if (tab === 'data') await loadData()
-  else if (tab === 'people') await loadPeople()
+  if (tab === 'data') {
+    if ((await loadData()) && state.tab === 'data') render()
+    return
+  }
+  if (tab === 'people') await loadPeople()
   else await loadIphones()
-  render()
+  if (state.tab === tab) render()
 }
 
 document.addEventListener('click', event => {
@@ -1414,7 +1431,9 @@ document.addEventListener('click', event => {
       // Remembered for this visit only.
     }
     render()
-    void loadData().then(() => render())
+    void loadData().then(fresh => {
+      if (fresh && state.tab === 'data') render()
+    })
     return
   }
   const tableToggle = target.closest('button[data-table]')
@@ -1551,7 +1570,9 @@ window.addEventListener('popstate', () => {
 setInterval(() => {
   if (document.visibilityState !== 'visible' || state.busy || state.confirm || state.tab !== 'data')
     return
-  void loadData().then(() => render())
+  void loadData().then(fresh => {
+    if (fresh && state.tab === 'data') render()
+  })
 }, REFRESH_MS)
 
 if (location.pathname === '/') history.replaceState(null, '', '/data')

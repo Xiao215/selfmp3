@@ -89,7 +89,9 @@ export function registerIpc({
     return files.download(parsed, (bytesWritten, totalBytes) => {
       // Straight back to whoever asked, rather than to whatever window happens
       // to be first: a progress event belongs to the page that started it.
-      event.sender.send(EVENTS.progress, { id: parsed.id, bytesWritten, totalBytes })
+      if (!event.sender.isDestroyed()) {
+        event.sender.send(EVENTS.progress, { id: parsed.id, bytesWritten, totalBytes })
+      }
     })
   })
   ipcMain.handle(CHANNELS.filesCancel, (_event, id: unknown) => {
@@ -141,9 +143,11 @@ export function registerIpc({
       name === undefined || name === null ? undefined : fileNameSchema.parse(name),
     ),
   )
-  ipcMain.handle(CHANNELS.filesClear, (_event, kind: unknown) =>
-    files.clear(fileKindSchema.parse(kind)),
-  )
+  ipcMain.handle(CHANNELS.filesClear, async (_event, kind: unknown) => {
+    const parsedKind = fileKindSchema.parse(kind)
+    if (parsedKind === 'played') stream.clear()
+    await files.clear(parsedKind)
+  })
 
   ipcMain.handle(CHANNELS.bucketUse, (_event, session: unknown) => {
     stream.use(streamSessionSchema.parse(session))
@@ -171,7 +175,7 @@ export function registerIpc({
     return app.getLoginItemSettings().openAtLogin
   })
 
-  ipcMain.handle(CHANNELS.updatesCheck, () => updates.check(window_()))
+  ipcMain.handle(CHANNELS.updatesCheck, () => updates.check(window_))
   ipcMain.handle(CHANNELS.updatesInstall, () => updates.install())
 
   ipcMain.handle(CHANNELS.setPlaybackState, (_event, state: unknown) => {

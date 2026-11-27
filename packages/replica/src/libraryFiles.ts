@@ -133,7 +133,7 @@ export function createLibraryFiles(
   platform: CloudPlatform,
   sessionApi: CloudSessionApi,
   { held, snapshot, current, load, markStale }: LibraryCopy,
-): LibraryFilesApi {
+): { files: LibraryFilesApi; forgetFiles: () => void } {
   const warn = (message: string): void => platform.warn?.(message)
 
   /** Every playlist's songs, in order, from the library as this device has it — offline too. */
@@ -358,20 +358,26 @@ export function createLibraryFiles(
   }
 
   return {
-    cloudPlaylistSongs,
-    cloudAllPlaylistSongs,
-    cloudLyrics,
-    cloudMotion,
-    cloudCoverKey,
-    cloudCoverKeyNow,
-    cloudArtistPictureNow,
-    cloudPicturesNow,
-    cloudManifest,
-    cloudRoomSongNow,
-    cloudAudioKeyNow,
-    askBucketRead,
-    cloudSoundVectors,
-    cloudSoundMap,
+    files: {
+      cloudPlaylistSongs,
+      cloudAllPlaylistSongs,
+      cloudLyrics,
+      cloudMotion,
+      cloudCoverKey,
+      cloudCoverKeyNow,
+      cloudArtistPictureNow,
+      cloudPicturesNow,
+      cloudManifest,
+      cloudRoomSongNow,
+      cloudAudioKeyNow,
+      askBucketRead,
+      cloudSoundVectors,
+      cloudSoundMap,
+    },
+    forgetFiles: () => {
+      soundRead = null
+      soundMapRead = null
+    },
   }
 }
 

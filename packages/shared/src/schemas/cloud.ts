@@ -265,12 +265,11 @@ export type CloudTag = z.infer<typeof CloudTagSchema>
  * tag rule names its tag by uid: an integer tag id means nothing on any
  * device but the one whose database handed it out.
  */
-export const CloudTagRuleSchema = z.object({
+const CloudTagRuleSchema = z.object({
   field: z.literal('tag'),
   op: z.enum(['has', 'notHas']),
   tagUid: UidSchema,
 })
-export type CloudTagRule = z.infer<typeof CloudTagRuleSchema>
 
 export const CloudSmartRuleSchema = z.discriminatedUnion('field', [
   TextRuleSchema,

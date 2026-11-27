@@ -44,11 +44,11 @@ export function useSharedList(): UseQueryResult<SharedSummary[]> {
 }
 
 export function useSharedPlaylist(id: string | null): UseQueryResult<SharedPlaylist> {
-  const { status } = useConnection()
+  const { status, fromCloud } = useConnection()
   return useQuery({
     queryKey: [...KEY, 'one', id],
     queryFn: async () => sharedApi.get(await sharedSession(), id ?? ''),
-    enabled: id !== null && status === 'ready',
+    enabled: id !== null && status === 'ready' && fromCloud,
     staleTime: 15_000,
     // A friend's song added a moment ago turns up without a pull.
     refetchInterval: 30_000,

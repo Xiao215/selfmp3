@@ -76,12 +76,6 @@ interface Entry {
 export class AskProgress {
   readonly #tickets = new Map<string, Entry>()
 
-  /** The steps of the request this ticket names, kept as it runs. */
-  track(ticket: string | undefined): Steps {
-    if (!ticket) return NO_STEPS
-    return this.#stepsOf(this.#open(ticket))
-  }
-
   /**
    * `work`, which goes on when `gone` says the device's connection closed:
    * for as long as the device asks after the ticket within `GONE_MS`, and its

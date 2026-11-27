@@ -1,3 +1,4 @@
+import { clamp, clamp01 } from './math.js'
 import type { Song } from './schemas/song.js'
 import type { AudioFeatures } from './schemas/audioFeatures.js'
 
@@ -177,10 +178,9 @@ export function transitionCrossfade(
 
   // 1 when everything lines up, falling toward 0 as tempo and key diverge.
   // Any harmonically compatible key (distance ≤ 1) counts as a full match.
-  const fit =
-    (1 - Math.min(1, bpm / 0.25)) * 0.6 + (1 - Math.min(1, Math.max(0, key - 1) / 3)) * 0.4
+  const fit = (1 - clamp01(bpm / 0.25)) * 0.6 + (1 - clamp01((key - 1) / 3)) * 0.4
   const seconds = 2 + (max - 2) * fit
-  return Math.max(1, Math.min(max, Math.round(seconds)))
+  return clamp(Math.round(seconds), 1, max)
 }
 
 /**

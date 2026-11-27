@@ -151,20 +151,19 @@ export class Hub {
     if (!me.storage) {
       throw HttpError.conflict('Connect your storage first: this server works in your bucket.')
     }
-    const known = registry.byAccount(account)
-    if (known && this.#workspaces.has(known.id)) {
-      if (await grantHolds(doorman, known)) return this.answer(known)
-      // Taken back a moment ago, and not noticed yet (an idle workspace looks
-      // every ten minutes): answering its token would hand the device a
-      // library about to be let go. Let it go now, and join afresh.
-      this.#leave(known, 'its grant was taken back')
-    }
-
     const pending = this.#joining.get(account)
     if (pending) return pending
-    const joining = this.#makeWorkspace(registry, doorman, session, me).finally(() =>
-      this.#joining.delete(account),
-    )
+    const joining = (async (): Promise<CloudServer> => {
+      const known = registry.byAccount(account)
+      if (known && this.#workspaces.has(known.id)) {
+        if (await grantHolds(doorman, known)) return this.answer(known)
+        // Taken back a moment ago, and not noticed yet (an idle workspace looks
+        // every ten minutes): answering its token would hand the device a
+        // library about to be let go. Let it go now, and join afresh.
+        this.#leave(known, 'its grant was taken back')
+      }
+      return this.#makeWorkspace(registry, doorman, session, me)
+    })().finally(() => this.#joining.delete(account))
     this.#joining.set(account, joining)
     return joining
   }
@@ -332,6 +331,7 @@ export class Hub {
       () => undefined,
       (error: unknown) => {
         if (!(error instanceof CloudError && error.kind === 'auth')) return
+        if (this.#stopped || this.#workspaces.get(id)?.entry !== entry) return
         try {
           this.#leave(entry, 'its grant was taken back')
         } catch (failure) {

@@ -8,6 +8,7 @@ import { claimGuide, guideSeen, markGuideSeen, releaseGuide } from '../guide/gui
 import { nativeDriver } from '../../ports/nativeDriver'
 import { useMotionReduced } from '../../ui/motion'
 import { TapAway } from '../../ui/components/TapAway'
+import { SKY_EDGE, skyRgba } from './sky.model'
 
 const NAME = 'sound-map-draw'
 /** How long the map has to arrive before the guide comes up. */
@@ -178,7 +179,7 @@ export function MapHint({
 const RING = 46
 
 const styles = StyleSheet.create(() => ({
-  layer: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(4, 5, 11, 0.42)' },
+  layer: { ...StyleSheet.absoluteFillObject, backgroundColor: skyRgba(SKY_EDGE, 0.42) },
   touchAt: { position: 'absolute', left: -TOUCH / 2, top: -TOUCH / 2, width: TOUCH, height: TOUCH },
   touch: {
     width: TOUCH,

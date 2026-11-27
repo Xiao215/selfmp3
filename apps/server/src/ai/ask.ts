@@ -26,8 +26,8 @@ import { WorkingSet } from './workingSet.js'
  *
  * After `ROUNDS` rounds or `BUDGET_MS` of time no tool is offered, and it
  * writes `respond`'s arguments as its answer, which is accepted as well as it
- * can be. Nothing here writes: every card is a proposal, except that music
- * asked to play plays and the music playing is controlled, on the device.
+ * can be. Nothing here writes: every card is a proposal, except controlling
+ * the music already playing, on the device.
  */
 
 /** Rounds of tool calls before it must answer. */
@@ -37,7 +37,7 @@ const BUDGET_MS = 60_000
 /** One round's longest wait: a round writes a plan of calls, never a long answer. */
 const ROUND_MS = 60_000
 
-const SYSTEM = `You are the request box of someone's own music app. They write one request, in any language; you answer it with their own library by calling tools, and finish by calling respond, which shows them cards. You never write to their library: every card is a proposal they accept with one press, except that music they ask to play starts playing and the music already playing is controlled at once.
+const SYSTEM = `You are the request box of someone's own music app. They write one request, in any language; you answer it with their own library by calling tools, and finish by calling respond, which shows them cards. You never write to their library: every card is a proposal they accept with one press, except controlling the music already playing, which happens at once.
 
 The rules:
 - Only their own songs. Every song you show comes from a tool's result or a set; never name a song of theirs you have not seen. Music they do not have is only talked about (a words card) or offered to get (getMusic).

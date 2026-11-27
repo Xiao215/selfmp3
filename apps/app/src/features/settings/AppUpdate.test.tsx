@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react'
 import { renderHook } from '@testing-library/react-native'
 import { AppState, type AppStateStatus } from 'react-native'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PhoneBuild } from '@selfmp3/shared'
 
 import { useAppUpdateStatus } from './AppUpdate'
@@ -67,9 +69,6 @@ jest.mock('../../ui/toast', () => ({
 }))
 
 const mockNewer: PhoneBuild = { build: 101 } as PhoneBuild
-jest.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: mockNewer, isFetching: false, isSuccess: true, isError: false }),
-}))
 
 let watching: ((state: AppStateStatus) => void)[]
 const moveTo = (state: AppStateStatus) => {
@@ -100,7 +99,12 @@ afterEach(() => {
 })
 
 async function pressInstall(): Promise<void> {
-  const { result } = await renderHook(() => useAppUpdateStatus())
+  const client = new QueryClient()
+  client.setQueryData(['github', 'phone-latest'], mockNewer)
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+  const { result } = await renderHook(() => useAppUpdateStatus(), { wrapper })
   expect(result.current?.line).toBe('Build 101 is ready')
   result.current?.action?.onPress()
 }

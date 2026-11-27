@@ -156,8 +156,6 @@ describe('the admin page', () => {
       'text-secondary': 'textSecondary',
       'text-muted': 'textMuted',
       accent: 'accent',
-      'accent-dim': 'accentDim',
-      'accent-selected': 'accentSelected',
       'on-accent': 'onAccent',
       'on-primary': 'onPrimary',
       good: 'good',

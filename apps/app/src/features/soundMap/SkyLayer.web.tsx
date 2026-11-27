@@ -5,7 +5,7 @@ import type { SharedValue } from 'react-native-reanimated'
 import { useUnistyles } from 'react-native-unistyles'
 import { useFocusEffect } from 'expo-router'
 import type { MapPlace, Song } from '@selfmp3/shared'
-import { tagColors } from '@selfmp3/client'
+import { radius, tagColors } from '@selfmp3/client'
 import { useArt } from '../../offline/useArt'
 import { useMotionReduced } from '../../ui/motion'
 import { useFieldPointer } from './fieldInput'
@@ -16,6 +16,7 @@ import {
   deepPlaces,
   deepStars,
   deepTwinkle,
+  DUST_TINT,
   dustSpecks,
   flareReach,
   glint,
@@ -115,7 +116,7 @@ export function SkyLayer(
         cells,
         latest.current.accent,
         pointer,
-        song => {
+        (song, urgent) => {
           // Worked out once a song and kept until the covers change, not every
           // frame for every cover on screen.
           let uri = addresses.get(song.id)
@@ -123,7 +124,7 @@ export function SkyLayer(
             uri = artOf(song)
             addresses.set(song.id, uri)
           }
-          return coverImage(uri, () => again.current())
+          return coverImage(uri, () => again.current(), urgent)
         },
       )
     })
@@ -301,7 +302,7 @@ function useGround(field: FieldSize): HTMLCanvasElement | null {
     sky.addColorStop(1, SKY_EDGE)
     ctx.fillStyle = sky
     ctx.fillRect(0, 0, width, height)
-    ctx.fillStyle = '#c8d2ff'
+    ctx.fillStyle = DUST_TINT
     for (const speck of dustSpecks(field, Infinity)) {
       ctx.globalAlpha = speck.opacity
       ctx.fillRect(speck.x, speck.y, speck.side, speck.side)
@@ -343,7 +344,11 @@ const coverCache = new Map<string, { image: HTMLImageElement; frame: number }>()
 let coverFrame = 0
 let coverLoads = 0
 
-function coverImage(uri: string | null | undefined, arrived: () => void): HTMLImageElement | null {
+function coverImage(
+  uri: string | null | undefined,
+  arrived: () => void,
+  urgent = false,
+): HTMLImageElement | null {
   if (!uri) return null
   const kept = coverCache.get(uri)
   if (kept) {
@@ -352,7 +357,7 @@ function coverImage(uri: string | null | undefined, arrived: () => void): HTMLIm
     coverCache.set(uri, kept)
     return kept.image.complete && kept.image.naturalWidth > 0 ? kept.image : null
   }
-  if (coverLoads >= COVER_LOADS_A_FRAME) return null
+  if (!urgent && coverLoads >= COVER_LOADS_A_FRAME) return null
   coverLoads++
   const image = new window.Image()
   image.decoding = 'async'
@@ -413,7 +418,7 @@ function draw(
   grid: SkyGrid,
   accent: string,
   pointer: { x: number; y: number } | null,
-  cover: (song: Song) => HTMLImageElement | null,
+  cover: (song: Song, urgent?: boolean) => HTMLImageElement | null,
 ): void {
   const { field, base, regions, lens, takes, stroke, playing, lit, panel } = props
   const { pulse, songs } = props
@@ -681,7 +686,7 @@ function draw(
     ctx.arc(spot.x, spot.y, big * 1.05, 0, Math.PI * 2)
     ctx.fill()
     roundRect(ctx, spot.x - big / 2, spot.y - big / 2, big, big * 0.2)
-    const image = cover(nowSong)
+    const image = cover(nowSong, true)
     if (image) {
       ctx.save()
       ctx.clip()
@@ -715,7 +720,7 @@ function draw(
       under,
       at(under),
       starLook(under, view.scale),
-      cover(song),
+      cover(song, true),
       field.width - panel,
     )
   } else if (under && song) {
@@ -814,7 +819,7 @@ function spotlight(
   ctx.fillStyle = SKY_INK
   ctx.font = `600 13px ${FONT}`
   ctx.fillText(title, x, spot.y + half + 18)
-  ctx.fillStyle = 'rgba(244,245,249,0.72)'
+  ctx.fillStyle = skyRgba(SKY_INK, 0.72)
   ctx.font = `400 12px ${FONT}`
   ctx.fillText(line, x, spot.y + half + 34)
   ctx.restore()
@@ -867,12 +872,12 @@ function tooltip(
   const y = Math.max(8, Math.min(field.height - height - 8, spot.y - height / 2))
   ctx.fillStyle = 'rgba(31,34,44,0.92)'
   ctx.beginPath()
-  ctx.roundRect(x, y, width, height, 10)
+  ctx.roundRect(x, y, width, height, radius.cover)
   ctx.fill()
   ctx.fillStyle = SKY_INK
   ctx.font = `600 12px ${FONT}`
   ctx.fillText(title, x + 10, y + 17)
-  ctx.fillStyle = 'rgba(244,245,249,0.68)'
+  ctx.fillStyle = skyRgba(SKY_INK, 0.68)
   ctx.font = `400 11px ${FONT}`
   ctx.fillText(line, x + 10, y + 32)
 }

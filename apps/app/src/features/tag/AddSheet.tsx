@@ -119,7 +119,7 @@ function AddSheetBody({
           </View>
         ) : (
           <ArtistFace
-            artist={place.artist}
+            name={place.artist.name}
             lead={leads.get(place.artist.key) ?? null}
             size={FACE}
           />

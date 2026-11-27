@@ -42,6 +42,7 @@ export * from './schemas/share.js'
 export * from './schemas/admin.js'
 
 export * from './format.js'
+export * from './base64.js'
 export * from './range.js'
 export * from './apiWire.js'
 export * from './doormanWire.js'

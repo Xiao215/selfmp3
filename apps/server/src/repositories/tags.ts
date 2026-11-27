@@ -143,10 +143,17 @@ export class TagRepository {
 
   exists(ids: readonly number[]): number[] {
     if (ids.length === 0) return []
-    const placeholders = ids.map(() => '?').join(',')
-    const rows = this.#db
-      .prepare<number[], { id: number }>(`SELECT id FROM tags WHERE id IN (${placeholders})`)
-      .all(...ids)
-    return rows.map(row => row.id)
+    const unique = [...new Set(ids)]
+    const found: number[] = []
+    for (let start = 0; start < unique.length; start += 500) {
+      const slice = unique.slice(start, start + 500)
+      const rows = this.#db
+        .prepare<number[], { id: number }>(
+          `SELECT id FROM tags WHERE id IN (${slice.map(() => '?').join(',')})`,
+        )
+        .all(...slice)
+      for (const row of rows) found.push(row.id)
+    }
+    return found
   }
 }

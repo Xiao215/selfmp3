@@ -137,7 +137,7 @@ export function BreathingCover({
    * content area starts there too.
    */
   const travel = useMemo(() => {
-    if (handed === null || room === null) return null
+    if (handed === null || room === null || size <= 0) return null
     return {
       x: handed.x + handed.size / 2 - (room.x + room.width / 2),
       y: handed.y + handed.size / 2 - (room.y + room.height / 2) - window.height,

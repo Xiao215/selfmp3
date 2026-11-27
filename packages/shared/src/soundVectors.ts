@@ -16,6 +16,8 @@
  */
 
 import { z } from 'zod'
+import { base64ToBytes, bytesToBase64 } from './base64.js'
+import { clamp } from './math.js'
 import { shuffleArray } from './queue.js'
 
 /** Dimensions of the listening model's vectors: what a pack and a packed vector must have. */
@@ -65,51 +67,27 @@ export function decodeSoundPack(
   return { model, vectors }
 }
 
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-
 /** A unit vector as a packed one holds it: one signed byte per dimension. */
 export function packedVector(vector: ArrayLike<number>): Int8Array {
   const packed = new Int8Array(vector.length)
   for (let index = 0; index < vector.length; index++) {
-    packed[index] = Math.round(Math.max(-1, Math.min(1, vector[index] ?? 0)) * 127)
+    packed[index] = Math.round(clamp(vector[index] ?? 0, -1, 1) * 127)
   }
   return packed
 }
 
 /** A unit vector, small: one signed byte per dimension, in base64. */
 export function packVector(vector: ArrayLike<number>): string {
-  const bytes = new Uint8Array(packedVector(vector).buffer)
-  let text = ''
-  for (let index = 0; index < bytes.length; index += 3) {
-    const a = bytes[index] ?? 0
-    const b = bytes[index + 1] ?? 0
-    const c = bytes[index + 2] ?? 0
-    const triple = (a << 16) | (b << 8) | c
-    text += ALPHABET[(triple >> 18) & 63]
-    text += ALPHABET[(triple >> 12) & 63]
-    text += index + 1 < bytes.length ? ALPHABET[(triple >> 6) & 63] : '='
-    text += index + 2 < bytes.length ? ALPHABET[triple & 63] : '='
-  }
-  return text
+  const packed = packedVector(vector)
+  return bytesToBase64(new Uint8Array(packed.buffer, packed.byteOffset, packed.byteLength))
 }
 
 /** A packed vector back, or null for text that is not one of the right length. */
 export function unpackVector(text: string): Int8Array | null {
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(text) || text.length % 4 !== 0) return null
-  const bytes: number[] = []
-  for (let index = 0; index < text.length; index += 4) {
-    const values = [0, 1, 2, 3].map(at => ALPHABET.indexOf(text[index + at] ?? '='))
-    const triple =
-      ((values[0] ?? 0) << 18) |
-      ((values[1] ?? 0) << 12) |
-      ((Math.max(0, values[2] ?? 0) & 63) << 6) |
-      (Math.max(0, values[3] ?? 0) & 63)
-    bytes.push((triple >> 16) & 0xff)
-    if (text[index + 2] !== '=') bytes.push((triple >> 8) & 0xff)
-    if (text[index + 3] !== '=') bytes.push(triple & 0xff)
-  }
+  const bytes = base64ToBytes(text)
   if (bytes.length !== SOUND_DIMENSIONS) return null
-  return new Int8Array(bytes)
+  return new Int8Array(bytes.buffer)
 }
 
 /** How alike two packed vectors sound: their dot product, about −1 to 1. */

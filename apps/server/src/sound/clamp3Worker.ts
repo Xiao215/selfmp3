@@ -53,6 +53,7 @@ export class Clamp3Worker implements SoundModel {
   #nextId = 1
   /** One job at a time: the threads given are the threads used. */
   #queue: Promise<unknown> = Promise.resolve()
+  #closed = false
 
   constructor(
     dir: string,
@@ -67,36 +68,47 @@ export class Clamp3Worker implements SoundModel {
 
   /** The clip's buffer is handed to the worker, not copied: `pcm` is empty afterwards. */
   hearClip(pcm: Float32Array): Promise<Float32Array> {
+    if (this.#closed) return Promise.reject(new Error('the listening model is closed'))
     // A shared buffer is not copied either; only a plain one can be handed over.
     const transfer = pcm.buffer instanceof ArrayBuffer ? [pcm.buffer] : []
-    return this.#serial(() => this.#ask(id => ({ id, op: 'hear', pcm }), transfer))
+    return this.#serial(() => {
+      if (this.#closed) return Promise.reject(new Error('the listening model is closed'))
+      return this.#ask(id => ({ id, op: 'hear', pcm }), transfer)
+    })
   }
 
   readText(text: string): Promise<Float32Array> {
-    return this.#serial(() => this.#ask(id => ({ id, op: 'read', text })))
+    if (this.#closed) return Promise.reject(new Error('the listening model is closed'))
+    return this.#serial(() => {
+      if (this.#closed) return Promise.reject(new Error('the listening model is closed'))
+      return this.#ask(id => ({ id, op: 'read', text }))
+    })
   }
 
   /** Let the worker release its sessions, then end it. */
   async close(): Promise<void> {
-    const running = this.#running
-    this.#running = null
-    if (!running) return
-    const { worker } = running
-    await new Promise<void>(resolve => {
-      const done = (): void => {
-        worker.off('message', onMessage)
-        worker.off('exit', done)
-        resolve()
-      }
-      const onMessage = (reply: Clamp3Reply): void => {
-        if ('op' in reply) done()
-      }
-      worker.on('message', onMessage)
-      worker.on('exit', done)
-      worker.ref()
-      worker.postMessage({ op: 'close' } satisfies Clamp3Request)
+    this.#closed = true
+    await this.#serial(async () => {
+      const running = this.#running
+      this.#running = null
+      if (!running) return
+      const { worker } = running
+      await new Promise<void>(resolve => {
+        const done = (): void => {
+          worker.off('message', onMessage)
+          worker.off('exit', done)
+          resolve()
+        }
+        const onMessage = (reply: Clamp3Reply): void => {
+          if ('op' in reply) done()
+        }
+        worker.on('message', onMessage)
+        worker.on('exit', done)
+        worker.ref()
+        worker.postMessage({ op: 'close' } satisfies Clamp3Request)
+      })
+      await worker.terminate()
     })
-    await worker.terminate()
   }
 
   #serial<T>(work: () => Promise<T>): Promise<T> {

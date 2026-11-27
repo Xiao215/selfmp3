@@ -27,6 +27,7 @@ import { card, figureLabel, serif, rowTitle } from '../../ui/surfaces'
 import { SectionHead } from '../../ui/components/SectionHead'
 import { songLink } from '../song/song.model'
 import { artistLink } from '../tag/placeLinks'
+import { ArtistFace } from '../tag/ArtistFace'
 import { useOpenTag } from '../tag/useOpenTag'
 import { useArtistPicture } from '../tag/useArtistPicture'
 import { backdropVeil } from '../nowPlaying/nowPlaying.model'
@@ -70,8 +71,18 @@ const STRIP_TIGHT = 31
  * numbers are then its, and the songs they name are lined up with this
  * device's (statsSource.ts).
  */
-export function StatsScreen({ via }: { via?: ServerConnection } = {}): ReactNode {
-  const [period, setPeriod] = useState<StatsPeriod>('month')
+export function StatsScreen({
+  via,
+  period: controlledPeriod,
+  onPeriod: setControlledPeriod,
+}: {
+  via?: ServerConnection
+  period?: StatsPeriod
+  onPeriod?: (period: StatsPeriod) => void
+} = {}): ReactNode {
+  const [ownPeriod, setOwnPeriod] = useState<StatsPeriod>('month')
+  const period = controlledPeriod ?? ownPeriod
+  const setPeriod = setControlledPeriod ?? setOwnPeriod
   const { data: stats, isLoading, refetch } = useStatsFor(via, statsRangeFor(period))
 
   return (
@@ -568,26 +579,6 @@ function LeadCard({
 }
 
 /**
- * An artist beside their name: their picture cut round, as YouTube Music
- * shows them, or the cover of theirs they are played for, round so it still
- * reads as a person beside the square covers of songs.
- */
-function RankedArtistFace({
-  name,
-  known,
-  cover,
-}: {
-  name: string
-  known: boolean
-  cover: Song | undefined
-}): ReactNode {
-  const artFor = useArt()
-  const picture = useArtistPicture(known ? name : null)
-  const uri = picture === undefined ? null : (picture?.portrait ?? (cover ? artFor(cover) : null))
-  return <Cover uri={uri} title={name} size={36} radius={18} />
-}
-
-/**
  * One place in the ranking: its number in the serif, a picture, the name and
  * how much, and a bar under the name. The first bar is the accent; the rest
  * are quieter, so the eye reads the list as "the first, and then the others".
@@ -606,7 +597,7 @@ function RankedLine({
 }: {
   row: RankedRow
   song: Song | undefined
-  /** An artist's stand-in cover (`RankedArtistFace`). */
+  /** An artist's stand-in cover (`ArtistFace`). */
   cover: Song | undefined
   /** A tag's own; none when the library no longer has it. */
   tag: Tag | undefined
@@ -633,7 +624,7 @@ function RankedLine({
     row.kind === 'song' ? (
       <Cover uri={song ? artFor(song) : null} title={row.name} size={36} />
     ) : row.kind === 'artist' ? (
-      <RankedArtistFace name={row.name} known={row.known} cover={cover} />
+      <ArtistFace name={row.name} known={row.known} lead={cover} size={36} />
     ) : (
       <View style={styles.tagMark}>
         <TagDot hue={tag?.hue} size={9} />

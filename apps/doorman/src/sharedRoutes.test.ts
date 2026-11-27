@@ -406,5 +406,16 @@ describe('a room and a shared playlist', () => {
     await s.h.call(`/v1/shared/${made.id}/act`, { token: s.mia, json: { type: 'leave' } })
     expect((await read('Song 3')).status).toBe(404)
     expect(await (await read('Song 1')).text()).toBe('one')
+
+    // Removing a waiting entry drops its lend record from the room's secrets too.
+    const song3Id = entry('Song 3')
+    await s.h.call(`/v1/rooms/${host.code}/act?t=${host.token}`, {
+      json: { type: 'remove', entryId: song3Id },
+    })
+    const secrets = s.h.rooms.stored(host.code).get('secrets') as {
+      entryLends?: Record<string, unknown>
+    }
+    expect(secrets.entryLends?.[song3Id]).toBeUndefined()
+    expect(secrets.entryLends?.[entry('Song 1')]).toBeDefined()
   })
 })

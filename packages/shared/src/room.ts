@@ -366,6 +366,9 @@ export function applyRoomAction(
         mode: action.mode ?? doc.mode,
       }
     case 'shelf': {
+      if (action.shelf?.songs.some(song => !song.audio || song.link !== null)) {
+        return refuse('invalid', 'a song from your library has its audio in your bucket')
+      }
       const others = doc.shelves.filter(shelf => shelf.member !== memberId)
       return {
         ...touched,

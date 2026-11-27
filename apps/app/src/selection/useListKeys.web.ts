@@ -85,6 +85,15 @@ export function useListKeys(actions: ListKeyActions): string {
     useCallback(() => {
       /** A move waiting for the list to draw the row it goes to. */
       let pending = 0
+      /** Focus timers waiting for the browser's Enter or Tab to finish. */
+      const timers = new Set<ReturnType<typeof setTimeout>>()
+      const defer = (fn: () => void): void => {
+        const timer = setTimeout(() => {
+          timers.delete(timer)
+          fn()
+        })
+        timers.add(timer)
+      }
       /** Focus the row `step` from `row`, if it is drawn. */
       const moveFrom = (row: HTMLElement, step: 1 | -1): boolean => {
         const next = neighbour(row, listKey, step)
@@ -162,7 +171,7 @@ export function useListKeys(actions: ListKeyActions): string {
           // with it, to nothing: the row has it back instead.
           const control = event.target instanceof HTMLElement ? event.target : null
           if (!control || control === pressOf(row)) return
-          setTimeout(() => {
+          defer(() => {
             if (control.isConnected || !nothingFocused() || !row.isConnected) return
             pressOf(row)?.focus({ preventScroll: true })
           })
@@ -225,7 +234,7 @@ export function useListKeys(actions: ListKeyActions): string {
         // Read now: landing on another row makes that one the active row.
         const wanted = active.current
         placeStop(listKey, inside ? null : entryRow(listKey, wanted))
-        setTimeout(() => {
+        defer(() => {
           if (inside) {
             placeStop(listKey, entryRow(listKey, active.current))
             return
@@ -283,6 +292,8 @@ export function useListKeys(actions: ListKeyActions): string {
       window.addEventListener('pointerdown', onPointerDown, true)
       return () => {
         cancelAnimationFrame(pending)
+        for (const timer of timers) clearTimeout(timer)
+        timers.clear()
         window.removeEventListener('keydown', onKeyDown, true)
         window.removeEventListener('focusin', onFocusIn, true)
         window.removeEventListener('pointerdown', onPointerDown, true)

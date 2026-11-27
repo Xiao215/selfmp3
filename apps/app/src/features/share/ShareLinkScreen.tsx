@@ -110,7 +110,7 @@ export function ShareLinkScreen(): ReactNode {
   const params = useLocalSearchParams<{ id: string; key: string; s?: string; t?: string }>()
   const id = ShareIdSchema.safeParse(params.id ?? '').success ? (params.id ?? null) : null
   const key = ShareKeySchema.safeParse(params.key ?? '').success ? (params.key ?? null) : null
-  const { status } = useConnection()
+  const { status, fromCloud } = useConnection()
   const { data: link, isLoading, isFetching, error, refetch } = useShareLink(id, key)
   const online = useOnline()
   const trouble = link ? null : linkTrouble(id, key, error)
@@ -127,14 +127,14 @@ export function ShareLinkScreen(): ReactNode {
     return (
       <GoneLink
         trouble={trouble ?? 'unreachable'}
-        signedIn={status === 'ready'}
+        signedIn={status === 'ready' && fromCloud}
         offline={!online}
         onRetry={() => void refetch()}
         retrying={isFetching}
       />
     )
   }
-  return <LinkPage link={link} s={params.s} t={params.t} />
+  return <LinkPage key={link.id} link={link} s={params.s} t={params.t} />
 }
 
 /**
@@ -158,8 +158,8 @@ function LinkPage({
 }): ReactNode {
   const router = useRouter()
   const { theme } = useUnistyles()
-  const { status } = useConnection()
-  const signedIn = status === 'ready'
+  const { status, fromCloud } = useConnection()
+  const signedIn = status === 'ready' && fromCloud
   const player = usePlayerCommands()
   const playing = usePlayingSongId()
   const sounding = usePlayerPlaying()
@@ -533,7 +533,11 @@ function Ways({
     ? 'Getting…'
     : link.kind === 'song'
       ? 'Get it'
-      : `Get ${toGet === link.entries.length ? 'them' : plural(toGet, 'song', 'songs')}`
+      : toGet === link.entries.length
+        ? toGet === 1
+          ? 'Get it'
+          : 'Get them'
+        : `Get ${plural(toGet, 'song', 'songs')}`
   const leads = stage !== 'live'
   return (
     <View style={styles.ways}>
@@ -548,7 +552,7 @@ function Ways({
         />
       ) : null}
       {leads && signedIn && toGet > 0 ? (
-        <Text style={styles.fine}>Puts it in your library for good</Text>
+        <Text style={styles.fine}>Puts {toGet === 1 ? 'it' : 'them'} in your library for good</Text>
       ) : null}
       {ended && source ? (
         <Button

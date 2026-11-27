@@ -21,6 +21,7 @@ import {
   ChangeSongTagsSchema,
   SimilarQuerySchema,
   SongPatchSchema,
+  SyncManifestQuerySchema,
   UpdatePlaylistSchema,
   extractUrls,
   forgottenGems,
@@ -142,6 +143,9 @@ export const SERVER_ONLY_ROUTES: readonly string[] = [
   'GET /api/import/cover-tone',
   'POST /api/import/already-have',
   'POST /api/import/enqueue',
+  'POST /api/import/device/renew',
+  'POST /api/import/device/start',
+  'POST /api/import/device/release',
   'GET /api/import/queue',
   'POST /api/import/jobs/:any/cancel',
   'POST /api/import/jobs/:any/retry',
@@ -215,8 +219,11 @@ export function createCloudRoutes(
       'GET',
       '/api/library/manifest',
       async ({ session, query }) => {
+        const { scope } = parseInput(SyncManifestQuerySchema, {
+          scope: query.get('scope') ?? undefined,
+        })
         await loadCloudLibrary(session)
-        return cloudManifest(query.get('scope') === 'playlists' ? 'playlists' : 'library')
+        return cloudManifest(scope)
       },
     ],
     [
@@ -240,8 +247,10 @@ export function createCloudRoutes(
         // Opened first: a device that has never held the library has no
         // playlists until it does, and answered every one empty (a link to a
         // playlist opened in a new browser said "Nothing here yet").
-        await loadCloudLibrary(session)
-        return { playlistId: id(params), songIds: await cloudPlaylistSongs(id(params)) }
+        const view = await loadCloudLibrary(session)
+        const playlistId = id(params)
+        if (!view.byId.playlists.has(playlistId)) throw notFound('playlist')
+        return { playlistId, songIds: await cloudPlaylistSongs(playlistId) }
       },
     ],
     [
@@ -260,9 +269,9 @@ export function createCloudRoutes(
       async ({ session, query }) => {
         const { limit } = parseInput(GemsQuerySchema, { limit: query.get('limit') ?? undefined })
         const { library } = await loadCloudLibrary(session)
-        const { gems, minDays, total } = forgottenGems(library.songs, { limit })
+        const { songs, minDays, total } = forgottenGems(library.songs, { limit })
         return {
-          songs: gems.map(gem => gem.song),
+          songs,
           minDays,
           total,
           generatedAt: new Date().toISOString(),
@@ -587,7 +596,7 @@ export function createCloudRoutes(
       ({ session, body }) => {
         const input = parseInput(CloudImportRequestSchema, body)
         // A share sheet sends the link inside other text; the first one is it.
-        const url = extractUrls(input.url).find(link => /^https?:\/\//i.test(link))
+        const [url] = extractUrls(input.url, 1)
         if (!url || url.length > 2000) {
           throw new CloudRouteError(400, 'That doesn’t look like a link.', 'bad_request')
         }

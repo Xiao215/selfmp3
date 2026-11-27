@@ -1,4 +1,4 @@
-import type { BucketRefusalKind } from '@selfmp3/shared'
+import { stripScheme, type BucketRefusalKind } from '@selfmp3/shared'
 
 /**
  * The cloud bucket, as the sync sees it: a handful of operations on keys
@@ -83,5 +83,5 @@ export class CloudError extends Error {
 
 /** `https://s3.us-west-004.backblazeb2.com` → `s3.us-west-004.backblazeb2.com`, for messages. */
 export function hostOf(url: string): string {
-  return url.replace(/^https?:\/\//, '')
+  return stripScheme(url)
 }

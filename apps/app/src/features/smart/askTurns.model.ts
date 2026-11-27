@@ -53,7 +53,9 @@ export interface TurnList {
 /** A turn asked again (Try again): waiting for its answer, as a new one is. */
 export function retried(turns: readonly Turn[], id: number): readonly Turn[] {
   return turns.map(turn =>
-    turn.id === id ? { ...turn, answered: null, outcomes: {}, objects: [], kinds: [] } : turn,
+    turn.id === id
+      ? { ...turn, answered: null, outcomes: {}, objects: [], lists: [], kinds: [] }
+      : turn,
   )
 }
 

@@ -3,11 +3,11 @@ import {
   DEFAULT_LOCAL_SERVER_URL,
   plural,
   signInCodeFromUrl,
+  stripScheme,
 } from '@selfmp3/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { ask, BridgeError, type Status } from '../bridge.js'
-import { hostOf } from '../popup/popup.model.js'
 import { ErrorLine, Logo } from '../ui/parts.js'
 import { NOTE_PATH } from '../ui/mark.js'
 import { signInFailure } from './signIn.js'
@@ -165,7 +165,7 @@ export function Options(): ReactNode {
             <div className="dead-address">
               <span className="dot warning" aria-hidden="true" />
               <span className="dead-address-text">
-                <b>{hostOf(server.baseUrl)}</b>, the address below, didn’t answer
+                <b>{stripScheme(server.baseUrl)}</b>, the address below, didn’t answer
               </span>
               <button
                 type="button"
@@ -355,7 +355,7 @@ export function Options(): ReactNode {
                 className="try-chip"
                 onClick={() => setAddress(DEFAULT_LOCAL_SERVER_URL)}
               >
-                {hostOf(DEFAULT_LOCAL_SERVER_URL)}
+                {stripScheme(DEFAULT_LOCAL_SERVER_URL)}
               </button>
               <span>
                 or your server’s https://…ts.net address. It is tried before the ones from your
@@ -487,7 +487,7 @@ function Route({
             </span>
             <span className="stop-text">
               <b>Your server</b>
-              <span>{baseUrl ? hostOf(baseUrl) : 'Answering'}</span>
+              <span>{baseUrl ? stripScheme(baseUrl) : 'Answering'}</span>
             </span>
           </li>
         )}

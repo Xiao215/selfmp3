@@ -1,3 +1,5 @@
+import { clamp01 } from '@selfmp3/shared'
+
 /**
  * OKLCH to a hex colour, because React Native cannot do it itself.
  *
@@ -39,7 +41,7 @@ export function oklchToHexAlpha(
   hueDegrees: number,
   alpha: number,
 ): string {
-  const byte = Math.round(Math.min(1, Math.max(0, alpha)) * 255)
+  const byte = Math.round(clamp01(alpha) * 255)
   return `${oklchToHex(lightness, chroma, hueDegrees)}${byte.toString(16).padStart(2, '0')}`
 }
 
@@ -47,6 +49,6 @@ export function oklchToHexAlpha(
 function channel(linear: number): string {
   const encoded =
     linear <= 0.0031308 ? 12.92 * linear : 1.055 * Math.abs(linear) ** (1 / 2.4) - 0.055
-  const byte = Math.round(Math.min(1, Math.max(0, encoded)) * 255)
+  const byte = Math.round(clamp01(encoded) * 255)
   return byte.toString(16).padStart(2, '0')
 }

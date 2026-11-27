@@ -47,6 +47,12 @@ interface RunResult {
  */
 const MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 const MAX_STDOUT_BYTES = 64 * 1024 * 1024
+const DEFAULT_RUN_TIMEOUT_MS = 10 * 60_000
+const VERSION_TIMEOUT_MS = 10_000
+const PROBE_TIMEOUT_MS = 90_000
+const FIND_AUDIO_TIMEOUT_MS = 60_000
+const DOWNLOAD_TIMEOUT_MS = 20 * 60_000
+const FFPROBE_TIMEOUT_MS = 30_000
 
 interface RunOptions {
   readonly timeoutMs?: number
@@ -64,7 +70,7 @@ export function run(
   args: readonly string[],
   options: RunOptions = {},
 ): Promise<RunResult> {
-  const { timeoutMs = 10 * 60 * 1000, signal, onLine } = options
+  const { timeoutMs = DEFAULT_RUN_TIMEOUT_MS, signal, onLine } = options
 
   // Cancelled before it started: nothing is run at all. A process started
   // and killed at once had already asked — a child is quick enough to make
@@ -431,8 +437,8 @@ export class YtDlpService {
     if (this.#cachedStatus && !force) return this.#cachedStatus
 
     const [ytdlp, ffmpeg] = await Promise.all([
-      run('yt-dlp', ['--version'], { timeoutMs: 10_000 }),
-      run('ffmpeg', ['-version'], { timeoutMs: 10_000 }),
+      run('yt-dlp', ['--version'], { timeoutMs: VERSION_TIMEOUT_MS }),
+      run('ffmpeg', ['-version'], { timeoutMs: VERSION_TIMEOUT_MS }),
     ])
 
     const status: ToolStatus = {
@@ -485,7 +491,7 @@ export class YtDlpService {
         '--',
         url,
       ],
-      { timeoutMs: 90_000, ...(signal ? { signal } : {}) },
+      { timeoutMs: PROBE_TIMEOUT_MS, ...(signal ? { signal } : {}) },
     )
 
     if (result.code !== 0) {
@@ -552,7 +558,7 @@ export class YtDlpService {
         '--',
         url,
       ],
-      { timeoutMs: 60_000, ...(signal ? { signal } : {}) },
+      { timeoutMs: FIND_AUDIO_TIMEOUT_MS, ...(signal ? { signal } : {}) },
     )
     if (result.code !== 0) {
       throw this.#failure(summarizeError(result.stderr, 'could not read that link'))
@@ -617,7 +623,7 @@ export class YtDlpService {
     args.push(...(await this.#cookieArgs()), '--', input.url)
 
     const result = await run('yt-dlp', args, {
-      timeoutMs: 20 * 60 * 1000,
+      timeoutMs: DOWNLOAD_TIMEOUT_MS,
       ...(input.signal ? { signal: input.signal } : {}),
       onLine: (line: string) => {
         if (line.startsWith(LINK_LINE)) {
@@ -642,7 +648,7 @@ export class YtDlpService {
     const result = await run(
       'ffprobe',
       ['-v', 'quiet', '-show_entries', 'format=duration', '-of', 'csv=p=0', absolutePath],
-      { timeoutMs: 30_000 },
+      { timeoutMs: FFPROBE_TIMEOUT_MS },
     )
     if (result.code !== 0) return 0
     const value = Number.parseFloat(result.stdout.trim())

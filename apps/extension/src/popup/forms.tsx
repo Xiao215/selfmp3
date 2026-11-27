@@ -1,6 +1,7 @@
 import { reviewFrom, type Review } from '@selfmp3/client/core'
 import {
   formatDuration,
+  stripScheme,
   type ImportEnqueue,
   type ImportPreview,
   type ImportPreviewItem,
@@ -12,7 +13,6 @@ import { AddTag, ErrorLine, TagChip } from '../ui/parts.js'
 import {
   countLabel,
   comingIn,
-  hostOf,
   importLabel,
   listRequest,
   renameSong,
@@ -411,7 +411,7 @@ export function RequestForm({
     <>
       {noServer ? (
         <State
-          line={<SongLine cover={null} title={title ?? hostOf(link)} artist="" />}
+          line={<SongLine cover={null} title={title ?? stripScheme(link)} artist="" />}
           title="No computer works for your library yet"
           actions={
             <button type="button" className="tonal" onClick={onOpenApp}>
@@ -426,7 +426,7 @@ export function RequestForm({
         </State>
       ) : (
         <State
-          line={<SongLine cover={null} title={title ?? hostOf(link)} artist="" />}
+          line={<SongLine cover={null} title={title ?? stripScheme(link)} artist="" />}
           title="Your server is asleep"
         >
           <p>

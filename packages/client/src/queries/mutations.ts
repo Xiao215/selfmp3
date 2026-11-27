@@ -664,9 +664,13 @@ export function useRemoveManyFromPlaylist() {
     mutationFn: editFns.removeFromPlaylist,
     meta: { failure: 'Couldn’t remove the songs from the playlist' },
     onSuccess: ({ playlist }, { playlistId }) => {
-      if (playlist) putPlaylist(client, playlist)
-      else void client.invalidateQueries({ queryKey: queryKeys.library })
-      void client.invalidateQueries({ queryKey: queryKeys.playlistSongs(playlistId) })
+      if (playlist) {
+        putPlaylist(client, playlist)
+        void client.invalidateQueries({ queryKey: queryKeys.playlistSongs(playlistId) })
+      } else {
+        client.removeQueries({ queryKey: queryKeys.playlistSongs(playlistId) })
+        void client.invalidateQueries({ queryKey: queryKeys.library })
+      }
     },
   })
 }

@@ -145,7 +145,7 @@ export function PlaylistsScreen(): ReactNode {
     ...(gems.data && !gems.isError && gems.data.songs.length > 0
       ? [{ kind: 'gems' as const, gems: gems.data }]
       : []),
-    ...playlists.map(playlist => ({ kind: 'playlist' as const, playlist })),
+    ...playlists.map((playlist, index) => ({ kind: 'playlist' as const, playlist, index })),
   ]
   // A screenful or two of tiles, and more as the scroll nears the end: six
   // hundred playlists drew every tile before the page answered (bug bash F171).
@@ -204,7 +204,7 @@ export function PlaylistsScreen(): ReactNode {
                     fillsFrom(tile.playlist),
                     tile.playlist.kind === 'live' ? tile.playlist.rules.match : 'any',
                   )}
-                  index={playlists.indexOf(tile.playlist)}
+                  index={tile.index}
                   width={tileWidth}
                   finePointer={finePointer}
                   onOpen={openPlaylist}
@@ -236,7 +236,7 @@ type GridItem =
   | { kind: 'new' }
   | { kind: 'gems'; gems: ForgottenGems }
   | { kind: 'shared'; item: SharedSummary }
-  | { kind: 'playlist'; playlist: Playlist }
+  | { kind: 'playlist'; playlist: Playlist; index: number }
 
 function gridKey(tile: GridItem): string {
   if (tile.kind === 'shared') return `shared-${tile.item.id}`

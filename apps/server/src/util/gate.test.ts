@@ -34,4 +34,21 @@ describe('Gate', () => {
     await expect(gate.run(() => Promise.reject(new Error('no')))).rejects.toThrow('no')
     expect(await gate.run(() => Promise.resolve('next'))).toBe('next')
   })
+
+  it('lets a wait be given up, and passes the turn to the next', async () => {
+    const gate = new Gate(1)
+    let release = () => {}
+    const first = gate.run(() => new Promise<void>(resolve => (release = resolve)))
+    const stop = new AbortController()
+    const given = gate.run(async () => 'never', stop.signal)
+    const third = gate.run(async () => 'third')
+    expect(gate.queued).toBe(2)
+    stop.abort()
+    await expect(given).rejects.toThrow('stopped while waiting')
+    expect(gate.queued).toBe(1)
+    release()
+    await first
+    expect(await third).toBe('third')
+    expect(gate.queued).toBe(0)
+  })
 })

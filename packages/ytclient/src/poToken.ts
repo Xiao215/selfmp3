@@ -21,12 +21,17 @@ import type { YtFetch } from './transport.js'
 /** The request key YouTube's web player asks BotGuard with. */
 const REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo'
 
-export interface PoMinter {
+export interface Minter {
   /** A token bound to `contentBinding`: for the media servers, the video id. */
   mint(contentBinding: string): Promise<string>
   /** How long YouTube said the integrity token behind it lasts, in seconds. */
+  readonly ttlSeconds?: number | null
+  /** Stop BotGuard, when this minter owns one. */
+  close?(): Promise<void>
+}
+
+interface PoMinter extends Minter {
   readonly ttlSeconds: number | null
-  /** Stop BotGuard. The minter mints nothing after this. */
   close(): Promise<void>
 }
 
@@ -111,9 +116,8 @@ const MAX_MINTER_MS = 6 * 60 * 60 * 1000
  * the tokens it mints — never more than six hours, and six hours for a
  * minter that does not say.
  */
-export function minterLifetimeMs(minter: object | null): number {
-  // A session's minter may be the page's (sandbox/frame.ts), which says nothing of its token.
-  const ttl = minter && 'ttlSeconds' in minter ? minter.ttlSeconds : null
+export function minterLifetimeMs(minter: Minter | null): number {
+  const ttl = minter?.ttlSeconds ?? null
   return typeof ttl === 'number' && ttl > 0 ? Math.min(ttl * 800, MAX_MINTER_MS) : MAX_MINTER_MS
 }
 

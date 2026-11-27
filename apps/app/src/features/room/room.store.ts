@@ -176,6 +176,7 @@ export function keptAsOf(code: string): string | null {
 // --- the socket ------------------------------------------------------------------
 
 let socket: WebSocket | null = null
+let connectId = 0
 let pinger: ReturnType<typeof setInterval> | null = null
 let retry: ReturnType<typeof setTimeout> | null = null
 let backoff = 1000
@@ -210,6 +211,7 @@ export function checkRoomLink(): Promise<boolean> {
 }
 
 function closeSocket(): void {
+  connectId += 1
   if (pinger) clearInterval(pinger)
   if (retry) clearTimeout(retry)
   if (pongDue) clearTimeout(pongDue)
@@ -217,6 +219,7 @@ function closeSocket(): void {
   retry = null
   pongDue = null
   pingNow = null
+  pingsSent.clear()
   tellLinkWaiters(false)
   if (socket) {
     socket.onopen = null
@@ -289,13 +292,14 @@ export function connectRoom(): void {
   const pass = view.pass
   closeSocket()
   if (!pass) return
+  const generation = connectId
   leadRoom(pass.code)
   set({ link: 'connecting' })
   const opened = new WebSocket(roomApi.socketUrl(pass))
   socket = opened
 
   const ping = (): void => {
-    if (opened.readyState !== WebSocket.OPEN) return
+    if (connectId !== generation || opened.readyState !== WebSocket.OPEN) return
     const id = ++pings
     pingsSent.set(id, Date.now())
     opened.send(JSON.stringify({ type: 'ping', id }))
@@ -303,6 +307,7 @@ export function connectRoom(): void {
   }
 
   opened.onopen = () => {
+    if (connectId !== generation) return
     backoff = 1000
     pingNow = ping
     set({ link: 'live' })
@@ -310,6 +315,7 @@ export function connectRoom(): void {
     pinger = setInterval(ping, PING_MS)
   }
   opened.onmessage = event => {
+    if (connectId !== generation) return
     let data: unknown
     try {
       data = JSON.parse(String(event.data))
@@ -355,23 +361,24 @@ export function connectRoom(): void {
   }
   // Closed, or a ping that went unanswered: the line is down either way.
   function lost(): void {
-    if (socket !== opened) return
+    if (connectId !== generation || socket !== opened) return
     closeSocket()
     if (!view.pass) return
+    const retryGeneration = connectId
     set({ link: 'offline' })
     retry = setTimeout(() => {
       // Asked first whether the room is still there, so a room that ended
       // while this device slept is finished rather than retried forever.
       const current = view.pass
-      if (!current) return
+      if (connectId !== retryGeneration || !current) return
       roomApi.state(current).then(
         state => {
-          if (view.pass !== current) return
+          if (connectId !== retryGeneration || view.pass !== current) return
           takeState(current, state)
           connectRoom()
         },
         (error: unknown) => {
-          if (view.pass !== current) return
+          if (connectId !== retryGeneration || view.pass !== current) return
           if (error instanceof DoormanError && error.gone) finish(endOf(error))
           else connectRoom()
         },

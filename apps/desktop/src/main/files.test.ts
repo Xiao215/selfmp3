@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { download, move, unpackTo } from './files.js'
+import { cancel, download, move, unpackTo } from './files.js'
 
 /*
  * The shell's two edges, faked at the boundary and nowhere nearer: `electron`
@@ -193,6 +193,36 @@ describe('download', () => {
     const songs = join(harness.userData, 'songs')
     await expect(stat(join(songs, '1.m4a'))).rejects.toThrow()
     expect(stalled.cancelled()).toBe(true)
+  })
+
+  it('aborts a previous download under the same id without losing the new one’s cancel', async () => {
+    const signals: AbortSignal[] = []
+    harness.fetch.mockImplementation((_url, init) => {
+      const signal = (init as { signal: AbortSignal }).signal
+      signals.push(signal)
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+      })
+    })
+
+    const first = download(
+      { id: 'same', kind: 'songs', name: '1.m4a', url: 'https://s.example/1' },
+      () => {},
+    )
+    await vi.waitFor(() => expect(signals).toHaveLength(1))
+
+    const second = download(
+      { id: 'same', kind: 'songs', name: '1.m4a', url: 'https://s.example/1' },
+      () => {},
+    )
+    await vi.waitFor(() => expect(signals).toHaveLength(2))
+    expect(signals[0]?.aborted).toBe(true)
+    expect(await first).toEqual({ state: 'cancelled', bytes: 0 })
+
+    // First's finally has already run; `cancel` still reaches the second.
+    cancel('same')
+    expect(signals[1]?.aborted).toBe(true)
+    expect(await second).toEqual({ state: 'cancelled', bytes: 0 })
   })
 })
 

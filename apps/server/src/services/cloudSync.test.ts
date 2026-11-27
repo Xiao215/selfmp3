@@ -2237,7 +2237,7 @@ describe('CloudSyncService', () => {
       })
 
       it('waits for it to be left alone before sending it, and comes back for it', async () => {
-        const service = lettingGo({ stillMs: { send: 300, letGo: 0 } })
+        const service = lettingGo({ stillMs: { send: 300, letGo: 0 }, now: () => new Date() })
         const id = addSong('A - One', 'one')
         analysed.add(id)
 
@@ -2253,7 +2253,10 @@ describe('CloudSyncService', () => {
       })
 
       it('does not wait for a copy whose time is far ahead: that is a clock, not a writer', async () => {
-        const service = lettingGo({ stillMs: { send: 60_000, letGo: 60_000 } })
+        const service = lettingGo({
+          stillMs: { send: 60_000, letGo: 60_000 },
+          now: () => new Date(),
+        })
         const name = 'A - One'
         fs.mkdirSync(path.join(root, name), { recursive: true })
         fs.writeFileSync(copy(name), 'one')
@@ -2279,7 +2282,7 @@ describe('CloudSyncService', () => {
       })
 
       it('lets it go only once it has been left alone a while', async () => {
-        const service = lettingGo({ stillMs: { send: 0, letGo: 400 } })
+        const service = lettingGo({ stillMs: { send: 0, letGo: 400 }, now: () => new Date() })
         const id = addSong('A - One', 'one')
         analysed.add(id)
 

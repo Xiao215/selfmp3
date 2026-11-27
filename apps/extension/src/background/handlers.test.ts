@@ -513,4 +513,55 @@ describe('undo', () => {
     expect(await page({ type: 'pillState', url: HELLO_URL })).toMatchObject({ state: 'have' })
     await expect(page({ type: 'pillUndo', url: HELLO_URL })).rejects.toThrow('last hour')
   })
+
+  it('records a batch enqueue in one store update with one timestamp', async () => {
+    const base = memoryStore()
+    let updates = 0
+    const store = {
+      ...base,
+      update: (key: string, change: (current: unknown) => unknown) => {
+        if (key === 'recent-imports') updates += 1
+        return base.update(key, change)
+      },
+    }
+    let ticks = 1_000
+    const jobs: ImportJob[] = [
+      { ...failedJob, id: 'j1', url: IDOL_URL, status: 'done', step: 'finished', songId: 10 },
+      { ...failedJob, id: 'j2', url: HELLO_URL, status: 'done', step: 'finished', songId: 11 },
+    ]
+    const fetchImpl = (input: string) => {
+      const path = new URL(input).pathname
+      if (path === '/api/health') {
+        return Promise.resolve(
+          json(200, { ok: true, version: 't', serverId: 's', uptimeSeconds: 1, songCount: 2 }),
+        )
+      }
+      if (path === '/api/library/version') {
+        return Promise.resolve(json(200, { version: 1, songCount: 2 }))
+      }
+      if (path === '/api/import/enqueue') {
+        return Promise.resolve(json(200, { jobs, skipped: 0, playlistId: null, device: null }))
+      }
+      if (path === '/api/import/queue') {
+        return Promise.resolve(
+          json(200, { jobs, active: 0, queued: 0, done: 2, pacing: IDLE_PACING, run: null }),
+        )
+      }
+      return Promise.resolve(json(404, { error: 'not found', code: 'not_found' }))
+    }
+    const handlers = createHandlers({
+      store,
+      fetch: fetchImpl as unknown as typeof fetch,
+      now: () => (ticks += 1),
+    })
+    await handlers.connect({ type: 'connect', baseUrl: 'http://localhost:4600', token: null })
+    await handlers.enqueue({
+      type: 'enqueue',
+      request: { items: [], tagIds: [], playlistId: null, createPlaylistName: null },
+      label: 'List',
+    })
+    expect(updates).toBe(1)
+    expect(await handlers.undoState({ type: 'undoState', url: IDOL_URL })).toBe('available')
+    expect(await handlers.undoState({ type: 'undoState', url: HELLO_URL })).toBe('available')
+  })
 })

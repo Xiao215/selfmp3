@@ -1,46 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'expo-router'
 import { useCreatePlaylist } from '@selfmp3/client'
 import type { DescribeResult } from '@selfmp3/shared'
-import { usePlayerCommands } from '../../player/PlayerProvider'
 import { showFailure, showToast } from '../../ui/toast'
 import { newPlaylist } from '../playlists/playlists.model'
-import { keptAnswer } from './answers.store'
-
-/**
- * The answers already played as they came, by their kept id: played once
- * however often they are drawn again (a hidden turn, the page drawn anew, the
- * card beside the list it opened).
- */
-const playedAsTheyCame = new Set<string>()
-
-/**
- * A list asked to play, played as it comes ("Play now, rest proposes",
- * 2026-10-27): from its first song, once, as a playback answer is carried
- * out. Only the first list of a reply asked to play is `on`.
- */
-export function usePlayAsItComes(
-  keptId: string | undefined,
-  ids: readonly number[],
-  on: boolean,
-): void {
-  const player = usePlayerCommands()
-  useEffect(() => {
-    if (!on || !keptId || ids.length === 0 || playedAsTheyCame.has(keptId)) return
-    const answer = keptAnswer(keptId)
-    if (!answer) return
-    playedAsTheyCame.add(keptId)
-    player.playFrom(ids, 0, {
-      source: {
-        kind: 'answer',
-        text: answer.text,
-        name: answer.result.understanding.name,
-        answerId: keptId,
-      },
-      whole: true,
-    })
-  }, [on, keptId, ids, player])
-}
 
 /**
  * A list asked to keep: Save makes the playlist of exactly the songs shown, by
@@ -53,14 +16,16 @@ export function useSaveAnswer(
   const router = useRouter()
   const { mutateAsync: createPlaylist } = useCreatePlaylist()
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState<string | null>(null)
+  const [savedFor, setSavedFor] = useState<{ result: DescribeResult; name: string } | null>(null)
+  const saved = savedFor !== null && savedFor.result === result ? savedFor.name : null
   const save = async (): Promise<void> => {
     const input = result ? newPlaylist('manual', result.understanding.name) : null
-    if (!input || ids.length === 0 || saving) return
+    if (!result || !input || ids.length === 0 || saving || saved !== null) return
+    const savedResult = result
     setSaving(true)
     try {
       const created = await createPlaylist({ input, songIds: [...ids] })
-      setSaved(created.name)
+      setSavedFor({ result: savedResult, name: created.name })
       showToast(`Saved “${created.name}”`, 'good', {
         actions: [
           {
@@ -77,4 +42,11 @@ export function useSaveAnswer(
     }
   }
   return { save, saving, saved }
+}
+
+/** What a screen reader calls a list's Save button as it saves and once it has saved. */
+export function saveAnswerLabel(name: string, saving: boolean, saved: string | null): string {
+  if (saved !== null) return `Saved “${saved}”`
+  if (saving) return `Saving “${name}”…`
+  return `Save as “${name}”`
 }

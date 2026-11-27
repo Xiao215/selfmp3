@@ -13,12 +13,13 @@ import {
 import { radius, sharedInviteLink, space, type, yoursOf } from '@selfmp3/client'
 import { useConnection } from '../../connection/ConnectionProvider'
 import { ROW_COVER_SIZE } from '../../offline/coverStore'
-import { useArt } from '../../offline/useArt'
 import { usePlayerCommands } from '../../player/PlayerProvider'
-import { roomTrack, setTrackSource } from '../../player/roomTracks'
+import { setTrackSource } from '../../player/roomTracks'
 import { prefs } from '../../ports/prefs'
 import { appAddress, shareLink } from '../../ports/shareLink'
-import { label, pageTitle, lineSub } from '../../ui/surfaces'
+import { ChromeSpacer } from '../../shell/ChromeSpacer'
+import { useLayoutFlags } from '../../shell/useLayout'
+import { label, pageFrame, pageTitle, lineSub } from '../../ui/surfaces'
 import { showToast } from '../../ui/toast'
 import { BackButton } from '../../ui/components/BackButton'
 import { MissingPage } from '../../ui/components/MissingPage'
@@ -56,6 +57,7 @@ import {
 } from './sharedPlaylists'
 import { ScrollView } from '../../ui/components/Scroll'
 import { useLibraryIndex } from '../../ui/songsById'
+import { useOwnCover } from '../share/useOwnCover'
 
 /** An invite opened before signing in, opened again once signed in (`useResumeSharedJoin`). */
 const PENDING_JOIN_KEY = 'shared.join'
@@ -74,10 +76,11 @@ export function SharedPlaylistScreen(): ReactNode {
   const id = SharedIdSchema.safeParse(given ?? '').success ? (given ?? null) : null
   const { data: playlist, isLoading, error } = useSharedPlaylist(id)
   const act = useSharedAct(id ?? '')
+  const { wide } = useLayoutFlags()
   const player = usePlayerCommands()
   const room = useRoom()
   const { data: me } = useCloudSession()
-  const artFor = useArt(ROW_COVER_SIZE)
+  const ownCover = useOwnCover(ROW_COVER_SIZE)
   const index = useLibraryIndex()
   const [sheet, setSheet] = useState<'add' | 'invite' | 'more' | null>(null)
   const [leaving, setLeaving] = useState(false)
@@ -147,7 +150,7 @@ export function SharedPlaylistScreen(): ReactNode {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.page} testID="shared-playlist">
+      <ScrollView contentContainerStyle={[styles.page, pageFrame(wide)]} testID="shared-playlist">
         <BackButton to="/playlists" />
         <View style={styles.head}>
           <Text style={styles.big} accessibilityRole="header" numberOfLines={3}>
@@ -197,12 +200,14 @@ export function SharedPlaylistScreen(): ReactNode {
           </Text>
         ) : null}
         {rows.map((row, at) => {
-          const song = roomTrack(row.trackId)?.song
+          const lent = row.entry.song.cover
+            ? sharedApi.fileUrl(playlist, row.entry.id, 'cover')
+            : null
           return (
             <RoomEntryLine
               key={row.entry.id}
               song={row.entry.song}
-              uri={song ? artFor(song) : null}
+              uri={ownCover(row.entry.song, lent) ?? lent}
               face={row.face}
               who={row.who}
               onPress={() => playHere(at)}
@@ -215,6 +220,7 @@ export function SharedPlaylistScreen(): ReactNode {
             />
           )
         })}
+        <ChromeSpacer />
       </ScrollView>
 
       <Sheet
@@ -273,7 +279,10 @@ export function SharedPlaylistScreen(): ReactNode {
         danger
         onConfirm={() => {
           setLeaving(false)
-          void act({ type: 'leave' }).then(() => router.replace('/playlists'), sayRoomFailure)
+          void act({ type: 'leave' }).then(() => {
+            setTrackSource(`shared:${playlist.id}`, new Map())
+            router.replace('/playlists')
+          }, sayRoomFailure)
         }}
         onCancel={() => setLeaving(false)}
       />
@@ -343,14 +352,15 @@ export function SharedJoinScreen(): ReactNode {
   const params = useLocalSearchParams<{ id: string; invite: string }>()
   const id = SharedIdSchema.safeParse(params.id ?? '')
   const invite = SharedInviteSchema.safeParse(params.invite ?? '')
-  const { status } = useConnection()
+  const { status, fromCloud } = useConnection()
   const { data: me } = useCloudSession()
   const changed = useSharedChanged()
   const [busy, setBusy] = useState(false)
   const valid = id.success && invite.success
+  const signedIn = status === 'ready' && fromCloud
 
   const join = async (): Promise<void> => {
-    if (!id.success || !invite.success) return
+    if (!id.success || !invite.success || busy) return
     setBusy(true)
     try {
       const joined = await sharedApi.join(
@@ -370,12 +380,17 @@ export function SharedJoinScreen(): ReactNode {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      {status === 'ready' ? (
+        <View style={styles.joinBack}>
+          <BackButton to="/playlists" always testID="shared-join-back" />
+        </View>
+      ) : null}
       <View style={styles.centre} testID="shared-join">
         <Text style={styles.label}>A shared playlist</Text>
         <Text style={styles.big} accessibilityRole="header">
           {valid ? 'Join the playlist' : 'That link is not a playlist’s'}
         </Text>
-        {valid && status === 'ready' ? (
+        {valid && signedIn ? (
           <>
             <Text style={styles.text}>
               You can add your own songs, and play everyone’s. It stays in your Playlists.
@@ -388,7 +403,7 @@ export function SharedJoinScreen(): ReactNode {
               testID="shared-join-go"
             />
           </>
-        ) : valid && status === 'missing' ? (
+        ) : valid && status !== 'loading' ? (
           <>
             <Text style={styles.text}>
               A shared playlist is kept with your self.mp3 account. Sign in, and the invite opens
@@ -415,14 +430,14 @@ export function SharedJoinScreen(): ReactNode {
 /** An invite opened before signing in, opened again once there is a library. Home calls it. */
 export function useResumeSharedJoin(): void {
   const router = useRouter()
-  const { status } = useConnection()
+  const { status, fromCloud } = useConnection()
   useEffect(() => {
-    if (status !== 'ready') return
+    if (status !== 'ready' || !fromCloud) return
     const pending = pendingJoinOf(prefs.get(PENDING_JOIN_KEY))
     if (!pending) return
     prefs.set(PENDING_JOIN_KEY, '')
     router.push({ pathname: '/shared/[id]/join/[invite]', params: { ...pending } })
-  }, [status, router])
+  }, [status, fromCloud, router])
 }
 
 // --- In Playlists -------------------------------------------------------------------
@@ -451,13 +466,12 @@ export function SharedTile({
 
 const styles = StyleSheet.create(theme => ({
   screen: { flex: 1, backgroundColor: theme.colors.surface0 },
+  joinBack: { paddingHorizontal: space.gutter },
   page: {
     width: '100%',
     maxWidth: 720,
     alignSelf: 'center',
     gap: space.md,
-    padding: space.gutter,
-    paddingBottom: 140,
   },
   centre: {
     flex: 1,

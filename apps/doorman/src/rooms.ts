@@ -88,9 +88,11 @@ export async function rooms(ctx: Context): Promise<Response> {
   if (action === 'act' && entry === undefined) {
     if (method !== 'POST') return methodNotAllowed(['POST'])
     const body = await readJson(ctx.request, RoomActionSchema)
-    // Bringing a song from a library needs whoever brings it signed in: it
-    // will be lent from their bucket. Nothing else does.
-    const session = body.type === 'add' ? await requireSession(ctx) : null
+    // Bringing a song from a library — straight in or onto a shelf — needs
+    // whoever brings it signed in: it will be lent from their bucket. Nothing
+    // else does.
+    const bringsSongs = body.type === 'add' || (body.type === 'shelf' && body.shelf !== null)
+    const session = bringsSongs ? await requireSession(ctx) : null
     if (body.type === 'again') {
       // A shared playlist's song goes in again only while the playlist still
       // lends it, said now rather than by every read of the copy failing.

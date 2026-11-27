@@ -94,6 +94,7 @@ export function wallClock(utc: string, zone: string): string {
   const key = `${zone} ${day}`
   let offset = dayOffsets.get(key)
   if (offset === undefined) {
+    if (dayOffsets.size >= 4096) dayOffsets.clear()
     const start = zoneOffset(day * DAY_MS, zone)
     offset = start === zoneOffset((day + 1) * DAY_MS, zone) ? start : null
     dayOffsets.set(key, offset)

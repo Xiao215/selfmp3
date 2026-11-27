@@ -54,6 +54,7 @@ import {
   deepPlaces,
   deepSince,
   deepStars,
+  DUST_TINT,
   dustSpecks,
   flareReach,
   glint,
@@ -225,6 +226,7 @@ function SongSky(
   const byId = useMemo(() => new Map(props.points.map(point => [point.id, point])), [props.points])
   const sky = useSharedValue<Drawn | null>(null)
   const over = useSharedValue<Drawn | null>(null)
+  const litVeil = useSharedValue(0)
   // Covers arriving ask for the sky to be recorded again, a burst of them once.
   const [covers, setCovers] = useState(0)
   const arrived = useMemo(() => {
@@ -247,6 +249,29 @@ function SongSky(
     art: typeof art
     covers: number
   } | null>(null)
+  const overRecorded = useRef(false)
+  const recordOver = useCallback(
+    (at: MapView) => {
+      const now = latest.current
+      const litId = now.props.chosen ?? now.props.lit
+      const litPlace = litId === null ? undefined : now.byId.get(litId)
+      const scale = sky.get()?.view.scale ?? at.scale
+      const open = litPlace !== undefined && starLook(litPlace, scale).share > 0.5
+      litVeil.set(open ? 1 : 0)
+      const litSong = litPlace ? now.props.songs.get(litPlace.id) : undefined
+      const image = litSong && open ? coverImage(now.art(litSong), arrived, true) : null
+      const { stroke, pulse, field: size, panel, base } = now.props
+      const picture = createPicture(canvas =>
+        paintOver(canvas, { stroke, pulse, accent: now.accent, field: size, panel, base }, at, {
+          place: open ? litPlace : undefined,
+          song: litSong,
+          image,
+        }),
+      )
+      over.set({ picture, view: at })
+    },
+    [arrived, litVeil, over, sky],
+  )
   // When the map last moved, on the UI thread: covers arriving meanwhile wait for the next recording.
   const movedAt = useSharedValue(0)
   // A recording asked of the JS thread and not yet made: asked once, however many frames drift meanwhile.
@@ -257,13 +282,13 @@ function SongSky(
       coverRecord++
       coverLoads = 0
       const addresses = addressesOf(now.art)
-      const cover = (song: Song): SkImage | null => {
+      const cover = (song: Song, urgent = false): SkImage | null => {
         let uri = addresses.get(song.id)
         if (uri === undefined && !addresses.has(song.id)) {
           uri = now.art(song)
           addresses.set(song.id, uri)
         }
-        return coverImage(uri, arrived)
+        return coverImage(uri, arrived, urgent)
       }
       const bounds = Skia.XYWHRect(
         -field.width * MARGIN,
@@ -276,11 +301,13 @@ function SongSky(
         bounds,
       )
       sky.set({ picture, view: at })
+      recordOver(at)
+      overRecorded.current = true
       asked.set(false)
       recorded.current = { view: at, at: Date.now(), art: now.art, covers: now.covers }
       onDrawn(at)
     },
-    [arrived, asked, field, onDrawn, sky],
+    [arrived, asked, field, onDrawn, recordOver, sky],
   )
 
   // Settled, or anything drawn changed: recorded for where the map is.
@@ -352,36 +379,13 @@ function SongSky(
 
   // What is over the sky, recorded for where the map is when it changes.
   const { stroke, pulse } = props
-  const litPlace = lit === null ? undefined : byId.get(lit)
-  const litOpen = litPlace !== undefined && starLook(litPlace, settled.scale).share > 0.5
   useLayoutEffect(() => {
-    const at = view.get()
-    const litSong = litPlace ? songs.get(litPlace.id) : undefined
-    const image = litSong && litOpen ? coverImage(art(litSong), arrived) : null
-    const picture = createPicture(canvas =>
-      paintOver(canvas, { stroke, pulse, accent, field, panel, base }, at, {
-        place: litOpen ? litPlace : undefined,
-        song: litSong,
-        image,
-      }),
-    )
-    over.set({ picture, view: at })
-  }, [
-    accent,
-    arrived,
-    art,
-    base,
-    covers,
-    field,
-    litOpen,
-    litPlace,
-    over,
-    panel,
-    pulse,
-    songs,
-    stroke,
-    view,
-  ])
+    if (overRecorded.current) {
+      overRecorded.current = false
+      return
+    }
+    recordOver(view.get())
+  }, [accent, art, base, byId, covers, field, lit, panel, pulse, recordOver, songs, stroke, view])
 
   const skyPicture = useDerivedValue(() => sky.value?.picture ?? EMPTY)
   const skyMove = useDerivedValue(() =>
@@ -397,9 +401,15 @@ function SongSky(
         <Picture picture={skyPicture} />
       </Group>
       {/* The song lit from the tray, close in: the rest of the sky dims to about a third (H3). */}
-      {litOpen ? (
-        <Rect x={0} y={0} width={field.width} height={field.height} color="rgba(4,5,11,0.68)" />
-      ) : null}
+      <Group opacity={litVeil}>
+        <Rect
+          x={0}
+          y={0}
+          width={field.width}
+          height={field.height}
+          color={skyRgba(SKY_EDGE, 0.68)}
+        />
+      </Group>
       <Group transform={overMove}>
         <Picture picture={overPicture} />
       </Group>
@@ -533,7 +543,7 @@ function groundPicture(field: FieldSize): SkPicture {
     )
     canvas.drawRect(Skia.XYWHRect(0, 0, field.width, field.height), paint)
     const speck = Skia.Paint()
-    speck.setColor(colorOf('#c8d2ff'))
+    speck.setColor(colorOf(DUST_TINT))
     for (const dust of dustSpecks(field, 260)) {
       speck.setAlphaf(dust.opacity)
       canvas.drawRect(Skia.XYWHRect(dust.x, dust.y, dust.side, dust.side), speck)
@@ -615,7 +625,11 @@ const coverCache = new Map<string, { image: SkImage | null; record: number }>()
 let coverRecord = 0
 let coverLoads = 0
 
-function coverImage(uri: string | null | undefined, arrived: () => void): SkImage | null {
+function coverImage(
+  uri: string | null | undefined,
+  arrived: () => void,
+  urgent = false,
+): SkImage | null {
   if (!uri) return null
   const kept = coverCache.get(uri)
   if (kept) {
@@ -624,7 +638,7 @@ function coverImage(uri: string | null | undefined, arrived: () => void): SkImag
     coverCache.set(uri, kept)
     return kept.image
   }
-  if (coverLoads >= COVER_LOADS_A_RECORD) return null
+  if (!urgent && coverLoads >= COVER_LOADS_A_RECORD) return null
   coverLoads++
   const entry: { image: SkImage | null; record: number } = { image: null, record: coverRecord }
   coverCache.set(uri, entry)
@@ -743,7 +757,7 @@ function paintSky(
   grid: SkyGrid,
   byId: ReadonlyMap<number, SkyPoint>,
   accent: string,
-  cover: (song: Song) => SkImage | null,
+  cover: (song: Song, urgent?: boolean) => SkImage | null,
 ): void {
   const { field, base, regions, lens, takes, playing, songs } = props
   const at = (place: MapPlace): { x: number; y: number } => toScreen(view, base, place)
@@ -968,7 +982,7 @@ function paintSky(
     canvas.drawCircle(spot.x, spot.y, big * 1.05, paint)
     const face = Skia.XYWHRect(spot.x - big / 2, spot.y - big / 2, big, big)
     const box = Skia.RRectXY(face, big * 0.2, big * 0.2)
-    const image = cover(nowSong)
+    const image = cover(nowSong, true)
     if (image) {
       paint.setColor(white)
       paint.setAlphaf(1)
@@ -1115,7 +1129,7 @@ function paintOver(
       SPOT_WORDS,
       13,
       FontWeight.Normal,
-      'rgba(244,245,249,0.72)',
+      skyRgba(SKY_INK, 0.72),
     )
     artist.paint(canvas, middle - SPOT_WORDS / 2, spot.y + half + 6 + title.getHeight())
   }

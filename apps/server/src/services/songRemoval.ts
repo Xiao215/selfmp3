@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises'
 import { messageOf, tagsEmptiedBy, type BulkDeleteFailure, type Song } from '@selfmp3/shared'
 import type { Logger } from '../logger.js'
 import type { StorageDriver } from '../storage/index.js'
@@ -124,7 +125,7 @@ export class SongRemovalService {
     const requested = [...new Set(ids)]
     const taken: Taken = { songs: [], alreadyGone: [] }
     for (let start = 0; start < requested.length; start += REMOVE_BATCH) {
-      if (start > 0) await new Promise(resolve => setImmediate(resolve))
+      if (start > 0) await setImmediate()
       const batch = this.take(requested.slice(start, start + REMOVE_BATCH))
       taken.songs.push(...batch.songs)
       taken.alreadyGone.push(...batch.alreadyGone)

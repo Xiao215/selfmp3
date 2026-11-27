@@ -2,6 +2,7 @@ import zlib from 'node:zlib'
 import { CloudPlaysFileSchema, type CloudPlaysFile } from '@selfmp3/shared'
 import type { StatsRepository } from '../repositories/stats.js'
 import type { SyncRepository } from '../repositories/sync.js'
+import { gunzipIfNeeded } from '../util/gzip.js'
 
 /**
  * The library's plays as files in the bucket, a month each
@@ -66,7 +67,7 @@ export class PlaysArchive {
   restore(data: Buffer): { month: string; restored: number } | null {
     let parsed: CloudPlaysFile
     try {
-      const text = (data[0] === 0x1f ? zlib.gunzipSync(data) : data).toString('utf8')
+      const text = gunzipIfNeeded(data).toString('utf8')
       parsed = CloudPlaysFileSchema.parse(JSON.parse(text))
     } catch {
       return null

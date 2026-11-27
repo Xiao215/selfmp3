@@ -20,9 +20,10 @@ import type { FoundAudio, YtDlpService } from './ytdlp.js'
  */
 
 /** Links are dropped this long before YouTube says they expire. */
-const EXPIRY_MARGIN_MS = 10 * 60 * 1000
+const EXPIRY_MARGIN_MS = 10 * 60_000
 /** For a link that does not say when it expires. */
-const DEFAULT_LIFETIME_MS = 60 * 60 * 1000
+const DEFAULT_LIFETIME_MS = 60 * 60_000
+const SECOND_MS = 1_000
 /** Enough for a long review session; the oldest go first. */
 const MAX_ENTRIES = 200
 
@@ -75,7 +76,7 @@ export class ListenService {
   #remember(trackUrl: string, found: FoundAudio): void {
     const expire = Number(new URL(found.url).searchParams.get('expire'))
     const expiresAt =
-      expire > 0 ? expire * 1000 - EXPIRY_MARGIN_MS : this.#now() + DEFAULT_LIFETIME_MS
+      expire > 0 ? expire * SECOND_MS - EXPIRY_MARGIN_MS : this.#now() + DEFAULT_LIFETIME_MS
 
     this.#links.delete(trackUrl)
     this.#links.set(trackUrl, { found, expiresAt })

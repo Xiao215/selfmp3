@@ -1,3 +1,5 @@
+import { SOUND_DIMENSIONS } from '@selfmp3/shared'
+
 /**
  * The arithmetic around CLaMP 3's sound vectors, with no model in it: which
  * parts of a song are listened to, how a clip is prepared for MERT, how its
@@ -6,8 +8,7 @@
  * it and the vectors stop meaning what the model learned.
  */
 
-/** Numbers in one sound vector. */
-export const SOUND_DIMENSIONS = 768
+export { SOUND_DIMENSIONS }
 
 /** MERT listens at 24 kHz. */
 export const SOUND_SAMPLE_RATE = 24_000

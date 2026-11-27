@@ -1,11 +1,12 @@
 /**
  * The extension, bundled.
  *
- * Three entry points — the background worker, the popup and the options page —
- * each one file with everything it imports inside it. An extension loads no code
- * from anywhere but its own folder (Manifest V3 forbids remote code), and there
- * is nothing at run time to resolve a package from. esbuild, which the service
- * worker and the desktop shell already use.
+ * Five scripts — the background worker, the popup and the options page as
+ * modules, and the content script and its page-world helper as classic scripts
+ * — each one file with everything it imports inside it. An extension loads no
+ * code from anywhere but its own folder (Manifest V3 forbids remote code), and
+ * there is nothing at run time to resolve a package from. esbuild, which the
+ * service worker and the desktop shell already use.
  *
  * The stylesheets are their own entry points rather than imports from the
  * scripts: TypeScript checks what a side-effect import resolves to, and a `.css`

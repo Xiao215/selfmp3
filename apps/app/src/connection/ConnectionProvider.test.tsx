@@ -159,4 +159,36 @@ describe('ConnectionProvider', () => {
     expect(screen.getByText('has storage')).toBeTruthy()
     mockRefresh = session => Promise.resolve(session)
   })
+
+  it('clears needsStorage and ignores an in-flight cloud refresh when connecting to a server', async () => {
+    const noBucket = { ...SESSION, me: { ...SESSION.me, storage: null } } as CloudSession
+    let doormanSays = (_session: CloudSession): void => undefined
+    mockRefresh = () =>
+      new Promise(resolve => {
+        doormanSays = resolve
+      })
+    function Where() {
+      const { needsStorage, connect } = useConnection()
+      return (
+        <Text onPress={() => void connect({ baseUrl: 'http://127.0.0.1:4600', token: null })}>
+          {needsStorage ? 'needs storage' : 'has storage'}
+        </Text>
+      )
+    }
+    await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ConnectionProvider>
+          <Where />
+        </ConnectionProvider>
+      </QueryClientProvider>,
+    )
+    mockSessionArrives(noBucket)
+    expect(await screen.findByText('needs storage')).toBeTruthy()
+
+    await act(() => fireEvent.press(screen.getByText('needs storage')))
+    expect(await screen.findByText('has storage')).toBeTruthy()
+    await act(async () => doormanSays(noBucket))
+    expect(screen.getByText('has storage')).toBeTruthy()
+    mockRefresh = session => Promise.resolve(session)
+  })
 })

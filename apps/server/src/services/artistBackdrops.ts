@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import {
   messageOf,
   DAY_MS,
@@ -131,7 +132,7 @@ export class ArtistBackdropService {
     youtube: Pick<YouTubeMusicArtists, 'picture'>,
     logger: Logger,
     fetchImpl: FetchLike = fetch,
-    pause: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms)),
+    pause: (ms: number) => Promise<void> = ms => setTimeout(ms),
   ) {
     this.#pause = pause
     this.#dir = path.join(config.dataDir, 'artists')

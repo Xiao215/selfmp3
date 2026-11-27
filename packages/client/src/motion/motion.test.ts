@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MOTION_VERSION, type Motion } from '@selfmp3/shared'
-import { base64ToBytes, decodeMotion, sampleMotion, type MotionCurve } from './motion.js'
+import { base64ToBytes, MOTION_VERSION, type Motion } from '@selfmp3/shared'
+import { decodeMotion, sampleMotion, type MotionCurve } from './motion.js'
 
 /** The server writes the curve with Node's own base64; the decoder must agree with it. */
 const encode = (bytes: readonly number[]): string => Buffer.from(bytes).toString('base64')

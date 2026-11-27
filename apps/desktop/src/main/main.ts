@@ -119,7 +119,11 @@ if (!app.requestSingleInstanceLock()) {
       // Chromium's network stack, as downloads use: the system's proxy and certificates.
       const stream = createStreamProxy({
         fetch: (url, init) => net.fetch(url, init),
-        onCapped: message => mainWindow?.webContents.send(EVENTS.bucketCapped, message),
+        onCapped: message => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send(EVENTS.bucketCapped, message)
+          }
+        },
         dir: directoryFor('played'),
       })
       handleAppScheme({

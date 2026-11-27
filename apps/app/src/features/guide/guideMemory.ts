@@ -50,6 +50,8 @@ export function markGuideSeen(name: GuideName): void {
 /** Every guide comes back, once each: what a test starts from. */
 export function forgetGuides(): void {
   seen = new Set()
+  asked.clear()
+  showing = null
   prefs.set(KEY, '')
   prefs.set(VISITS_KEY, '{}')
   changed()

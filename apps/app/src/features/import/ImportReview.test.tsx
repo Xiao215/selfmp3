@@ -79,6 +79,7 @@ jest.mock('./importSource', () => {
           importEnqueue: (request: unknown) => mockEnqueue(request),
           importAlreadyHave: () => mockAlreadyHave(),
           importNames: (request: unknown) => mockImportNames(request),
+          importFind: () => new Promise(() => undefined),
         },
         // Look-ups go to the same server, given longer to answer.
         get lookUp() {
@@ -90,7 +91,6 @@ jest.mock('./importSource', () => {
         refetchTools: () => Promise.resolve(),
         queue: { jobs: [], done: 0, pacing: null },
         invalidateQueue: () => Promise.resolve(),
-        invalidateLibrary: () => Promise.resolve(),
       }
       return source
     },
@@ -450,5 +450,38 @@ describe('Import review, on a phone', () => {
     expect(request.items[0].album).toBe('THE BOOK')
     expect(request.playlistId).toBeNull()
     expect(request.createPlaylistName).toBeNull()
+  })
+
+  it('offers Look again on a 网易云 song taken from YouTube even when YouTube is sure', async () => {
+    patchDraft('own', {
+      review: reviewFrom({
+        unread: [],
+        from: 'netease',
+        kind: 'playlist',
+        playlistTitle: 'THE BOOK',
+        items: [
+          {
+            ...item(1, '夜に駆ける'),
+            source: 'youtube',
+            netease: { url: 'https://music.163.com/song?id=1', free: false },
+            youtube: {
+              url: 'https://open.example/yt-1',
+              match: 'sure',
+              found: { title: 'Yoru ni Kakeru', artist: 'YOASOBI', duration: 240, thumbnail: null },
+            },
+          },
+        ],
+      }),
+    })
+    await draw()
+    await act(async () => {
+      await fireEvent.press(screen.getByLabelText('夜に駆ける, YOASOBI'))
+    })
+    expect(screen.getByText('Look again')).toBeTruthy()
+    await act(async () => {
+      await fireEvent.press(screen.getByText('Look again'))
+    })
+    expect(screen.queryByText('Look again')).toBeNull()
+    expect(screen.getByLabelText('Title of track 1')).toBeTruthy()
   })
 })

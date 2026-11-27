@@ -22,7 +22,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { formatDuration, formatLongDuration, plural, type Song } from '@selfmp3/shared'
-import { iconSize, radius, space, type } from '@selfmp3/client'
+import { HIT_TARGET, iconSize, radius, space, type } from '@selfmp3/client'
 import { useArt } from '../../offline/useArt'
 import { useLayoutValue } from '../../shell/useLayout'
 import { glassBlur, glassFill } from '../../ports/glassBlur'
@@ -381,10 +381,7 @@ export function MapTray({
   // it sinks to the folded line, the list going down under the foot with it
   // and the line coming up in the sheet's head as it lands.
   return (
-    <Reanimated.View
-      style={[styles.tray, styles.sheet, glassBlur, fold.shell]}
-      testID="sound-map-tray"
-    >
+    <Reanimated.View style={[styles.tray, glassBlur, fold.shell]} testID="sound-map-tray">
       <Reanimated.View
         style={[styles.foldedLine, fold.foldedLine]}
         pointerEvents={open ? 'none' : 'auto'}
@@ -485,6 +482,7 @@ function useSheetFold(
   // Still drawn after a fold until it has landed; drawn again the moment it opens.
   const [drawn, setDrawn] = useState(open)
   if (open && !drawn) setDrawn(true)
+  if (!open && reduced && drawn) setDrawn(false)
   useEffect(() => {
     high.set(sheetHeight)
   }, [high, sheetHeight])
@@ -507,10 +505,14 @@ function useSheetFold(
       ),
     )
   }, [open, progress, reduced])
-  // Until the folded line is measured the tray is as tall as the line is.
+  // Until the folded line is measured, a folded tray is as tall as the line is;
+  // an opening or open one rises to its sheet height.
   const shell = useAnimatedStyle(() => {
     const low = folded.get()
-    return low === 0 ? {} : { height: low + (high.get() - low) * progress.get() }
+    const full = high.get()
+    const at = progress.get()
+    if (low === 0) return full > 0 && at > 0 ? { height: full * at } : {}
+    return { height: low + (full - low) * at }
   })
   const sheet = useAnimatedStyle(() => ({
     opacity: interpolate(progress.get(), [0.15, 0.55], [0, 1], Extrapolation.CLAMP),
@@ -849,17 +851,14 @@ const styles = StyleSheet.create(theme => ({
   tray: {
     backgroundColor: glassFill(theme.colors),
     borderRadius: radius.sheet,
-    paddingHorizontal: space.md,
-    paddingBottom: space.sm,
     overflow: 'hidden',
     ...floating(theme.colors),
   },
   // A phone's tray: the folded line in its flow, the sheet laid over it from the top.
-  sheet: { paddingHorizontal: 0, paddingBottom: 0 },
   foldedLine: { paddingHorizontal: space.md, paddingBottom: space.sm },
   opened: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: space.xs },
   column: { flex: 1 },
-  panel: { paddingHorizontal: space.xs, paddingBottom: 0 },
+  panel: { paddingHorizontal: space.xs },
   body: { minHeight: 0 },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: space.tight },
   dot: { width: 8, height: 8, borderRadius: 4 },
@@ -878,14 +877,14 @@ const styles = StyleSheet.create(theme => ({
     backgroundColor: theme.colors.borderStrong,
     marginBottom: space.xs,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: HIT_TARGET },
   open: {
     flex: 1,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    minHeight: 44,
+    minHeight: HIT_TARGET,
   },
   stack: { flexDirection: 'row' },
   stacked: { borderRadius: 7, borderWidth: 2, borderColor: theme.colors.glassSolid },
@@ -941,7 +940,7 @@ const styles = StyleSheet.create(theme => ({
   swipeAction: {
     justifyContent: 'center',
     paddingHorizontal: space.lg,
-    backgroundColor: theme.colors.danger,
+    backgroundColor: theme.colors.remove,
     borderRadius: radius.row,
   },
   swipeActionText: { color: theme.colors.textPrimary, fontSize: type.sub, fontWeight: '600' },

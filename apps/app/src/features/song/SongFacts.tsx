@@ -121,6 +121,7 @@ export function SongFacts({
   // The source link is in the song's own colour, as the wave is.
   const songColor = useSongColor(song, artFor(song))
   const { installed } = useDownloads()
+  const lastPlayed = formatRelative(song.lastPlayedAt)
   const parts: ReactNode[] = [
     `${formatName(song.mime, song.path)} · ${formatDuration(song.duration)}`,
     song.sourceUrl ? (
@@ -142,7 +143,9 @@ export function SongFacts({
     plays
       ? song.playCount === 0
         ? 'Not played yet'
-        : `Played ${plural(song.playCount, 'time', 'times')} · last ${formatRelative(song.lastPlayedAt)}`
+        : lastPlayed !== 'never'
+          ? `Played ${plural(song.playCount, 'time', 'times')} · last ${lastPlayed}`
+          : `Played ${plural(song.playCount, 'time', 'times')}`
       : null,
   ].filter(part => part !== null)
 

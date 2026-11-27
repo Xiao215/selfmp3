@@ -10,5 +10,5 @@ import type { BrowserWindow } from 'electron'
  * `ipc.ts` made those two import each other.
  */
 export function sendCommand(window_: BrowserWindow | null, command: Command): void {
-  window_?.webContents.send(EVENTS.command, command)
+  if (window_ && !window_.isDestroyed()) window_.webContents.send(EVENTS.command, command)
 }

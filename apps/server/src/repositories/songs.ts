@@ -323,7 +323,9 @@ export class SongRepository {
    * disk any more, and a new song given that folder would share its words.
    */
   hasFolder(folder: string): boolean {
-    return (this.#inFolder.get(`${folder}/`, `${folder}0`)?.n ?? 0) > 0
+    const clean = folder.replace(/\/+$/, '')
+    if (!clean) return false
+    return (this.#inFolder.get(`${clean}/`, `${clean}0`)?.n ?? 0) > 0
   }
 
   /** Returns the new row id. */
@@ -445,11 +447,16 @@ export class SongRepository {
   byIds(ids: readonly number[]): Song[] {
     if (ids.length === 0) return []
     const unique = [...new Set(ids)]
-    const placeholders = unique.map(() => '?').join(',')
-    const rows = this.#db
-      .prepare<number[], SongRow>(`${SONG_SELECT} WHERE s.id IN (${placeholders})`)
-      .all(...unique)
-    const byId = new Map(rows.map(row => [row.id, toSong(row)]))
+    const byId = new Map<number, Song>()
+    for (let start = 0; start < unique.length; start += 500) {
+      const slice = unique.slice(start, start + 500)
+      const rows = this.#db
+        .prepare<number[], SongRow>(
+          `${SONG_SELECT} WHERE s.id IN (${slice.map(() => '?').join(',')})`,
+        )
+        .all(...slice)
+      for (const row of rows) byId.set(row.id, toSong(row))
+    }
     return unique.map(id => byId.get(id)).filter(song => song !== undefined)
   }
 
@@ -522,6 +529,7 @@ export class SongRepository {
   /** What a merge folded into the song kept, set as it stands (`SongMerge`). */
   setMerged(id: number, columns: Partial<Record<MergedColumn, unknown>>): void {
     const names = Object.keys(columns)
+    if (names.length === 0) return
     this.#db
       .prepare(
         `UPDATE songs SET ${names.map(column => `${column} = @${column}`).join(', ')},

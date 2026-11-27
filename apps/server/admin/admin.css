@@ -19,8 +19,6 @@
   --text-secondary: #55514a;
   --text-muted: #625d55;
   --accent: #3b5bd4;
-  --accent-dim: #d0deff;
-  --accent-selected: #3b5bd41a;
   --on-accent: #fcfcfc;
   --on-primary: #f6f2ea;
   --good: #2f9a5e;
@@ -28,6 +26,8 @@
   --danger: #f0555b;
   --border: #e0d9cb;
   --card-shadow: #1b1a170f;
+  --float-shadow: #00000040;
+  --scrim: #00000073;
   /* Three series, in this order (validated for colour blindness against each surface). */
   --series-1: #3b5bd4;
   --series-2: #a644a0;
@@ -35,7 +35,6 @@
 
   --display: 'Bricolage Grotesque', 'Avenir Next', system-ui, sans-serif;
   --body: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --fast: 100ms;
   --base: 140ms;
   --slow: 220ms;
@@ -52,8 +51,6 @@
     --text-secondary: #aeb1b9;
     --text-muted: #868a93;
     --accent: #7a9eff;
-    --accent-dim: #364983;
-    --accent-selected: #28365c47;
     --on-accent: #080b14;
     --on-primary: #0b0d13;
     --good: #43c07a;
@@ -695,9 +692,6 @@ input {
   stroke: var(--border);
   stroke-width: 1;
 }
-.plot .value {
-  fill: var(--text-secondary);
-}
 .plot .marker {
   stroke: var(--text-secondary);
   stroke-width: 1;
@@ -816,7 +810,7 @@ table.data .num {
   padding: 8px 10px;
   font-size: 12px;
   line-height: 17px;
-  box-shadow: 0 10px 28px #00000040;
+  box-shadow: 0 10px 28px var(--float-shadow);
   min-width: 120px;
 }
 .tooltip .when {
@@ -848,7 +842,7 @@ table.data .num {
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: #00000073;
+  background: var(--scrim);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -860,7 +854,7 @@ table.data .num {
   width: min(400px, 100%);
   display: grid;
   gap: 10px;
-  box-shadow: 0 10px 28px #00000073;
+  box-shadow: 0 10px 28px var(--scrim);
 }
 .dialog h2 {
   margin: 0;
@@ -896,7 +890,7 @@ table.data .num {
   padding: 10px 18px;
   font-size: 14px;
   font-weight: 600;
-  box-shadow: 0 10px 28px #00000040;
+  box-shadow: 0 10px 28px var(--float-shadow);
 }
 
 /* ---- A phone ---- */

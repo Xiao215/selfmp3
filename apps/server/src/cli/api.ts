@@ -42,14 +42,15 @@ export function createClient(
   baseUrl: string,
   { token, library }: LibraryChoice = { token: null, library: null },
 ): ServerClient {
-  const headers: Record<string, string> = { 'content-type': 'application/json' }
-  if (token) headers['authorization'] = `Bearer ${token}`
-  else if (library) headers[HUB_LIBRARY_HEADER] = library
+  const baseHeaders: Record<string, string> = {}
+  if (token) baseHeaders['authorization'] = `Bearer ${token}`
+  else if (library) baseHeaders[HUB_LIBRARY_HEADER] = library
 
   const request = async (method: string, route: string, body?: unknown): Promise<unknown> => {
     const response = await fetch(`${baseUrl}/api${route}`, {
       method,
-      headers,
+      headers:
+        body === undefined ? baseHeaders : { ...baseHeaders, 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     const payload: unknown = await response.json().catch(() => null)

@@ -116,23 +116,21 @@ export function createChecks(options: {
 
   function askAbout(videoIds: string[]): void {
     for (const id of videoIds) asking.add(id)
-    void ask(videoIds).then(
-      owned => {
+    void ask(videoIds)
+      .then(owned => {
         const yours = new Set(owned ?? [])
         const at = now()
         // A question that could not be answered is remembered as "not yours"
         // for as long as an answer would be: no server is no reason to ask
         // again on every change the page makes.
         for (const id of videoIds) {
-          asking.delete(id)
-          known.set(id, { owned: yours.has(id), at })
+          if (asking.delete(id)) known.set(id, { owned: yours.has(id), at })
         }
         scan()
-      },
-      () => {
+      })
+      .catch(() => {
         for (const id of videoIds) asking.delete(id)
-      },
-    )
+      })
   }
 
   function scan(): void {
@@ -161,10 +159,12 @@ export function createChecks(options: {
   return {
     scan,
     markOwned(videoId) {
+      asking.delete(videoId)
       known.set(videoId, { owned: true, at: now() })
       scan()
     },
     markNotOwned(videoId) {
+      asking.delete(videoId)
       known.set(videoId, { owned: false, at: now() })
       scan()
     },

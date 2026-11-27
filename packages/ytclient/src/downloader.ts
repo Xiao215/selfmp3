@@ -1,5 +1,6 @@
+import { bytesToHex } from '@selfmp3/shared'
 import { createSession, describeVideo, downloadAudio } from './download.js'
-import { keptUntilStale, minterLifetimeMs, type PoMinter } from './poToken.js'
+import { keptUntilStale, minterLifetimeMs, type Minter } from './poToken.js'
 import { videoOf, type DeviceFile, type YouTubeCore } from './keptSongs.js'
 import { withTimeout, YOUTUBE_REQUEST_MS, type YtFetch } from './transport.js'
 
@@ -22,16 +23,16 @@ import { withTimeout, YOUTUBE_REQUEST_MS, type YtFetch } from './transport.js'
  */
 const MAX_DESCRIPTION_BYTES = 4000
 
-export function createYouTubeCore(
-  fetch: YtFetch,
-  options: { minter?: Pick<PoMinter, 'mint'> } = {},
-): YouTubeCore {
+export function createYouTubeCore(fetch: YtFetch, options: { minter?: Minter } = {}): YouTubeCore {
   // Every request given up on after a while: one that never answers would hold up every song after it.
   const guarded = withTimeout(fetch, YOUTUBE_REQUEST_MS)
   // Made again once its PO tokens stop being worth anything (`minterLifetimeMs`).
   const open = keptUntilStale(
     () => createSession(guarded, options),
     opened => minterLifetimeMs(opened.minter),
+    opened => {
+      void opened.minter?.close?.()
+    },
   )
 
   return {
@@ -49,9 +50,7 @@ export function createYouTubeCore(
       const digest = await crypto.subtle.digest('SHA-256', audio.bytes)
       return {
         bytes: audio.bytes,
-        sha256: [...new Uint8Array(digest)]
-          .map(byte => byte.toString(16).padStart(2, '0'))
-          .join(''),
+        sha256: bytesToHex(new Uint8Array(digest)),
         meta: {
           description: cutDescription(audio.description, MAX_DESCRIPTION_BYTES),
           title: audio.title.slice(0, 300),

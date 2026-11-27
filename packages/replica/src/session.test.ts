@@ -124,7 +124,9 @@ describe('a session', () => {
     const session = createCloudSession({ ...p, store: broken })
     expect(await session.loadSession()).toBeNull()
     expect(await session.pendingSignIn()).toBeNull()
-    await expect(session.forgetSession()).resolves.toBeUndefined()
+    await expect(
+      session.signOut({ doormanUrl: DOORMAN, token: TOKEN, me: ME }),
+    ).resolves.toBeUndefined()
   })
 })
 
@@ -299,7 +301,7 @@ describe('talking to the doorman', () => {
     })
     const session = createCloudSession(p)
     const signedIn = { doormanUrl: DOORMAN, token: TOKEN, me: ME }
-    await session.saveSession(signedIn)
+    await p.store.write(SESSION_KEY, signedIn)
 
     await session.signOut(signedIn)
     expect(await session.loadSession()).toBeNull()
@@ -508,6 +510,7 @@ describe('against the real doorman', () => {
     })
     return {
       h,
+      p,
       session: createCloudSession(p),
       signedIn: { doormanUrl: DOORMAN_ORIGIN, token, me },
     }
@@ -533,8 +536,8 @@ describe('against the real doorman', () => {
   })
 
   it('hears the doorman end the session, forgets it, and keeps whose it was', async () => {
-    const { h, session, signedIn } = await signedInTo()
-    await session.saveSession(signedIn)
+    const { h, p, session, signedIn } = await signedInTo()
+    await p.store.write(SESSION_KEY, signedIn)
     const heard: unknown[] = []
     session.onSessionEnded(ended => heard.push(ended))
 
@@ -569,7 +572,7 @@ describe('against the real doorman', () => {
       },
     })
     const session = createCloudSession(p)
-    await session.saveSession(signedIn)
+    await p.store.write(SESSION_KEY, signedIn)
 
     await session.signOut(signedIn)
     expect(await session.loadSession()).toBeNull()
@@ -589,8 +592,8 @@ describe('against the real doorman', () => {
   })
 
   it('does not take its own sign-out for the doorman ending the session', async () => {
-    const { session, signedIn } = await signedInTo()
-    await session.saveSession(signedIn)
+    const { p, session, signedIn } = await signedInTo()
+    await p.store.write(SESSION_KEY, signedIn)
     const heard: unknown[] = []
     session.onSessionEnded(ended => heard.push(ended))
     await session.signOut(signedIn)

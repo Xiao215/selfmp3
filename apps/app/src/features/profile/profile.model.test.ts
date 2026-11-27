@@ -89,6 +89,10 @@ describe('the Profile page', () => {
     expect(monthCardSpoken(card)).toBe(
       'Stats. Last 30 days: 6h 12 listened, 128 plays, a streak of 9 days, on repeat: ノーチラス',
     )
+    const short = monthCard({ ...stats, totals: { ...stats.totals, minutes: 42 } })
+    expect(monthCardSpoken(short)).toBe(
+      'Stats. Last 30 days: 42 min listened, 128 plays, a streak of 9 days, on repeat: ノーチラス',
+    )
   })
 
   it('says nothing it does not know yet', () => {

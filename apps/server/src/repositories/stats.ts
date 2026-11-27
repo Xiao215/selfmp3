@@ -1,5 +1,6 @@
 import {
   countsAsPlay,
+  DAY_MS,
   DAY_STARTS_AT_HOUR,
   toSqliteTime,
   type DailyPlays,
@@ -61,7 +62,7 @@ export function sqliteTime(iso: string | undefined, now = Date.now()): string | 
 }
 
 /** How far ahead of this server's clock a play may say it was and still be taken for now. */
-const PLAYS_AHEAD_MS = 24 * 60 * 60 * 1000
+const PLAYS_AHEAD_MS = DAY_MS
 
 /**
  * Why nobody could have made this play, or null for one somebody could:

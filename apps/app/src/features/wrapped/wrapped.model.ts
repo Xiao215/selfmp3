@@ -1,4 +1,10 @@
-import { WEEKDAYS, WRAPPED_RANGE_LABELS, type Wrapped, type WrappedRange } from '@selfmp3/shared'
+import {
+  localDayKey,
+  WEEKDAYS,
+  WRAPPED_RANGE_LABELS,
+  type Wrapped,
+  type WrappedRange,
+} from '@selfmp3/shared'
 import { periodLabel, STATS_PERIODS } from '../stats/stats.model'
 
 /**
@@ -49,7 +55,9 @@ export function tryLabel(range: WrappedRange): string {
   return `Try ${periodLabel(range).toLowerCase()}`
 }
 
-/** A filename that sorts sensibly and says what it is. */
+/** A filename that sorts sensibly and says what it is, on the reader's calendar day. */
 export function shareFileName(wrapped: Pick<Wrapped, 'range' | 'to'>): string {
-  return `selfmp3-report-${wrapped.range}-${wrapped.to.slice(0, 10)}.png`
+  const parsed = new Date(wrapped.to)
+  const day = Number.isNaN(parsed.getTime()) ? wrapped.to.slice(0, 10) : localDayKey(parsed)
+  return `selfmp3-report-${wrapped.range}-${day}.png`
 }

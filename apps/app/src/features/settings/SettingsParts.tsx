@@ -165,8 +165,8 @@ export function LinkRow({
  * One of the quick tiles under the account (B): a setting turned by pressing
  * the tile itself, its state written under its name. A switch to assistive
  * technology when it is on or off; a button when it steps through choices
- * (the theme). `off` with a `reason` says why it cannot be used rather than
- * drawing a switch that does nothing (C2).
+ * (the theme) or says why it cannot be used rather than drawing a switch that
+ * does nothing (C2).
  */
 export function Tile({
   icon,
@@ -474,7 +474,6 @@ const styles = StyleSheet.create(theme => ({
   },
   dangerText: { color: theme.colors.danger, fontSize: type.sub, fontWeight: '500' },
   dangerTextOutlined: { fontSize: type.body, fontWeight: '600' },
-  hint: { color: theme.colors.textMuted, fontSize: type.small },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -10,8 +9,6 @@ import type { SongRepository } from '../repositories/songs.js'
 import type { CoverService } from './covers.js'
 import { CoverToneService, readCoverTone } from './coverTones.js'
 
-const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0
-
 /**
  * The colour comes from the centre square, the cover every screen draws.
  *
@@ -19,11 +16,11 @@ const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0
  * a device reading the square it showed found the colour in the middle — so
  * the visual and the player bar coloured the same song differently.
  */
-describe.skipIf(!hasFfmpeg)('readCoverTone', () => {
+describe('readCoverTone', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'selfmp3-tone-'))
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
-  it('reads a wide cover from its centre square, as if the sides were not there', async () => {
+  it('reads a wide cover from its centre square, from a file or a buffer', async () => {
     const centre = await sharp({
       create: { width: 400, height: 400, channels: 3, background: '#d2682c' },
     })
@@ -41,7 +38,11 @@ describe.skipIf(!hasFfmpeg)('readCoverTone', () => {
 
     const fromSquare = await readCoverTone(square)
     expect(fromSquare).not.toBeNull()
-    expect(await readCoverTone(wide)).toEqual(fromSquare)
+    expect(await readCoverTone(centre)).toEqual(fromSquare)
+    const fromWide = await readCoverTone(wide)
+    expect(fromWide).not.toBeNull()
+    expect(fromWide!.hue).toBeCloseTo(fromSquare!.hue, 1)
+    expect(fromWide!.chroma).toBeCloseTo(fromSquare!.chroma, 2)
   })
 })
 

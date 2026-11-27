@@ -69,11 +69,10 @@ export const SongPlayedSchema = z.object({
   completed: z.boolean(),
 })
 
-export const TagFieldsSchema = z.object({
+const TagFieldsSchema = z.object({
   name: TagNameSchema,
   hue: HueSchema,
 })
-export type TagFields = z.infer<typeof TagFieldsSchema>
 
 export const TagCreatedSchema = z.object({
   type: z.literal('tagCreated'),
@@ -98,14 +97,13 @@ export const TagRemovedSchema = z.object({ type: z.literal('tagRemoved'), ...at 
  */
 export const TagEmptiedSchema = z.object({ type: z.literal('tagEmptied'), ...at })
 
-export const PlaylistFieldsSchema = z.object({
+const PlaylistFieldsSchema = z.object({
   name: NameSchema,
   description: z.string().trim().max(500),
   /** Null for a manual playlist. */
   rules: CloudSmartRulesSchema.nullable(),
   pinned: z.boolean(),
 })
-export type PlaylistFields = z.infer<typeof PlaylistFieldsSchema>
 
 export const PlaylistCreatedSchema = z.object({
   type: z.literal('playlistCreated'),

@@ -1,9 +1,9 @@
 import { hasLink, jobAction, linkHint, queueActivity } from '@selfmp3/client/core'
 import type { ImportRequestView } from '@selfmp3/replica'
-import { extractUrls, plural, type ImportJob, type ImportQueue } from '@selfmp3/shared'
+import { extractUrls, plural, stripScheme, type ImportJob, type ImportQueue } from '@selfmp3/shared'
 import { useState, type ReactNode } from 'react'
 import { ErrorLine, Logo } from '../ui/parts.js'
-import { connectionLabel, hostOf, progressLine, type Connection } from './popup.model.js'
+import { connectionLabel, progressLine, type Connection } from './popup.model.js'
 
 /**
  * The pieces the popup is drawn from (docs/ui-mock `E1`–`E3`), each a state of
@@ -37,7 +37,7 @@ export function Header({
       <span className="head-end">
         {/* Which way in is live, in the header rather than in every state (I3). */}
         {label && (
-          <span className={`conn ${connection}`} title={baseUrl ? hostOf(baseUrl) : undefined}>
+          <span className={`conn ${connection}`} title={baseUrl ? stripScheme(baseUrl) : undefined}>
             <span className="dot" aria-hidden="true" />
             {label}
           </span>
@@ -150,7 +150,7 @@ export function SignedOut({
     >
       <p>Sign in with the account your library uses, and the extension finds your server itself.</p>
       {baseUrl && (
-        <p className="quiet">{hostOf(baseUrl)}, the address in the options, didn’t answer.</p>
+        <p className="quiet">{stripScheme(baseUrl)}, the address in the options, didn’t answer.</p>
       )}
     </State>
   )

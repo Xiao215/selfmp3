@@ -102,7 +102,13 @@ export function withKeptSongs(core: YouTubeCore): DeviceDownloader {
       try {
         return await abortable(song, options.signal)
       } finally {
-        if (listener) progress.get(videoId)?.delete(listener)
+        if (listener) {
+          const listeners = progress.get(videoId)
+          if (listeners) {
+            listeners.delete(listener)
+            if (listeners.size === 0) progress.delete(videoId)
+          }
+        }
       }
     },
 

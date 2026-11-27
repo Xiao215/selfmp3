@@ -12,6 +12,11 @@ const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/gi
 /** Characters a sentence tends to glue onto the end of a pasted link. */
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}]+$/
 
+/** A web address without its `http://` or `https://` scheme, for display. */
+export function stripScheme(url: string): string {
+  return url.replace(/^https?:\/\//i, '')
+}
+
 /**
  * Every http(s) URL in `text`, in order, de-duplicated, capped at `limit`.
  * Trailing punctuation is stripped so "see https://x.y/z." still works.
@@ -219,7 +224,17 @@ export function neteaseLink(url: string): NeteaseLink | null {
   }
   if (!NETEASE_HOSTS.has(parsed.hostname.toLowerCase().replace(/^www\./, ''))) return null
   // `#/playlist?id=1` is the page itself; read it as if it were the path.
-  const page = parsed.hash.startsWith('#/') ? new URL(parsed.hash.slice(1), parsed.origin) : parsed
+  // `#//…` is a scheme-relative address, never a path on this host.
+  let page = parsed
+  if (parsed.hash.startsWith('#/') && !parsed.hash.startsWith('#//')) {
+    try {
+      const candidate = new URL(parsed.hash.slice(1), parsed.origin)
+      if (candidate.origin !== parsed.origin) return null
+      page = candidate
+    } catch {
+      return null
+    }
+  }
   const segments = page.pathname.split('/').filter(Boolean)
   if (segments[0] === 'm') segments.shift()
   const kind = segments[0]
@@ -293,9 +308,16 @@ export interface SpotifyLink {
 
 /** The playlist, album or track an `open.spotify.com` link opens, in any of its forms, or null. */
 export function spotifyLink(url: string): SpotifyLink | null {
+  let parsed: URL
+  try {
+    parsed = new URL(url.trim())
+  } catch {
+    return null
+  }
+  if (parsed.hostname.toLowerCase() !== 'open.spotify.com') return null
   const match =
-    /open\.spotify\.com\/(?:embed\/)?(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(playlist|album|track)\/([A-Za-z0-9]{10,})/i.exec(
-      url.trim(),
+    /^\/(?:embed\/)?(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?(playlist|album|track)\/([A-Za-z0-9]{10,})\/?$/i.exec(
+      parsed.pathname,
     )
   if (!match?.[1] || !match[2]) return null
   return { kind: match[1].toLowerCase() as SpotifyLink['kind'], id: match[2] }

@@ -33,6 +33,7 @@ import { useBottomInset } from '../../shell/bottomInset'
 import { useLayout, useWindowValue } from '../../shell/useLayout'
 import { PULL } from '../../ui/motion.model'
 import { artShadow, heroTitle } from '../../ui/surfaces'
+import { useSvgId } from '../../ui/useSvgId'
 import { Cover } from '../../ui/components/Cover'
 import { IconButton } from '../../ui/components/IconButton'
 import { Next, Prev, Shuffle } from '../../ui/components/Icons'
@@ -202,6 +203,7 @@ function SongStage(props: SongProps): ReactNode {
   const { song, track, cover, tileHue, lyrics, lent, loaded, start, back, from, ways, foot } = props
   const { list } = props
   const { theme } = useUnistyles()
+  const shadeId = useSvgId('shareshade')
   const layout = useLayout()
   const windowHeight = useWindowValue(window => window.height)
   // Its own size once laid out: signed in, the sidebar and the bar take some of the window.
@@ -232,13 +234,13 @@ function SongStage(props: SongProps): ReactNode {
       <View pointerEvents="none" style={styles.fill}>
         <Svg width="100%" height="100%">
           <Defs>
-            <LinearGradient id="share-shade" x1="0" y1="0" x2="1" y2="0">
+            <LinearGradient id={shadeId} x1="0" y1="0" x2="1" y2="0">
               <Stop offset="0" stopColor={theme.colors.surface0} stopOpacity={0} />
               <Stop offset="0.55" stopColor={theme.colors.surface0} stopOpacity={0.45} />
               <Stop offset="1" stopColor={theme.colors.surface0} stopOpacity={0.45} />
             </LinearGradient>
           </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill="url(#share-shade)" />
+          <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${shadeId})`} />
         </Svg>
       </View>
 

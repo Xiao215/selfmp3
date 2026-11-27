@@ -19,7 +19,7 @@ import { stackMoves } from '../../ports/stackMoves'
 import { quietNextStepTo } from '../../shell/pageStep'
 import { useLayoutValue } from '../../shell/useLayout'
 import { SearchField } from '../../ui/components/SearchField'
-import { useMotionReduced } from '../../ui/motion'
+import { motionMs, useMotionReduced } from '../../ui/motion'
 import { useValueStore } from '../../state/useValueStore'
 import { EASE_OUT_POINTS, MOVE_MS } from '../../ui/motion.model'
 import { PAGE_TOP_PHONE } from '../../ui/surfaces'
@@ -61,10 +61,12 @@ const PAGE_DRIFT = 12
  */
 const GIVE_UP_MS = 2000
 
-const MOVE = {
-  duration: MOVE_MS.searchDoor,
-  easing: Easing.bezier(...EASE_OUT_POINTS),
-} as const
+function doorMove() {
+  return {
+    duration: motionMs(MOVE_MS.searchDoor),
+    easing: Easing.bezier(...EASE_OUT_POINTS),
+  }
+}
 
 /**
  * Home's half of the move between its search field and Search's
@@ -119,12 +121,14 @@ export function useSearchDoor(
   const way = useSharedValue<Way>({ dx: 0, dy: 0, from: 0, to: 0 })
   /** Where Home's field was pressed, kept for the way back. */
   const pressedAt = useRef<FieldFrame | null>(null)
+  const measuring = useRef(false)
   const typed = useRef('')
   const givingUp = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const rest = useCallback(() => {
     if (givingUp.current !== null) clearTimeout(givingUp.current)
     givingUp.current = null
+    measuring.current = false
     setFlight(null)
     placed.set(0)
     progress.set(0)
@@ -134,8 +138,8 @@ export function useSearchDoor(
   const arrive = useCallback(() => {
     quietNextStepTo('/search')
     markDoorArrival()
-    const words = typed.current.trim()
-    router.navigate(words ? { pathname: '/search', params: { q: words } } : '/search')
+    const words = typed.current
+    router.navigate(words.trim() ? { pathname: '/search', params: { q: words } } : '/search')
     givingUp.current = setTimeout(rest, GIVE_UP_MS)
   }, [router, rest])
 
@@ -151,7 +155,7 @@ export function useSearchDoor(
       way.set({ dx: from.x - at.x, dy: from.y - at.y, from: from.width, to: at.width })
       placed.set(1)
       progress.set(
-        withTiming(1, MOVE, finished => {
+        withTiming(1, doorMove(), finished => {
           if (finished) scheduleOnRN(arrive)
         }),
       )
@@ -160,14 +164,17 @@ export function useSearchDoor(
   )
 
   const open = useCallback(() => {
-    // A second press while the field is already on its way is the same press.
-    if (flightRef.current !== null) return
+    // A second press while the field is being measured or on its way is the same press.
+    if (flightRef.current !== null || measuring.current) return
     const node = doorRef.current
     if (!moves || !node) {
       openSearch()
       return
     }
+    measuring.current = true
     node.measureInWindow((x, y, width) => {
+      measuring.current = false
+      if (flightRef.current !== null) return
       if (!(width > 0)) {
         openSearch()
         return
@@ -185,9 +192,11 @@ export function useSearchDoor(
         },
         comeBack: () => {
           if (!moves || pressedAt.current === null) return false
+          if (givingUp.current !== null) clearTimeout(givingUp.current)
           setFlight('back')
           progress.set(1)
           placed.set(1)
+          givingUp.current = setTimeout(rest, GIVE_UP_MS)
           return true
         },
       }),
@@ -200,8 +209,10 @@ export function useSearchDoor(
     () =>
       navigation.addListener('focus', () => {
         if (flightRef.current === 'back') {
+          if (givingUp.current !== null) clearTimeout(givingUp.current)
+          givingUp.current = null
           progress.set(
-            withTiming(0, MOVE, finished => {
+            withTiming(0, doorMove(), finished => {
               if (finished) scheduleOnRN(rest)
             }),
           )

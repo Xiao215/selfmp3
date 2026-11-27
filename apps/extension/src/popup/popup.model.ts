@@ -292,11 +292,6 @@ export function progressLine(job: ImportJob): { text: string; fraction: number |
   return { text: jobSubtitle(job), fraction: null }
 }
 
-/** `http://localhost:4600` as a line under a link writes it, and the header's tooltip. */
-export function hostOf(baseUrl: string): string {
-  return baseUrl.replace(/^https?:\/\//, '')
-}
-
 /**
  * The header's few words for the way in (`E1`): which one, not its address.
  * The address is one hover away; the words are what tells someone whether an

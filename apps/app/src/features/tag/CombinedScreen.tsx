@@ -9,7 +9,7 @@ import {
   placesSource,
 } from '../lists/lists.model'
 import { artistLink, tagLink } from './placeLinks'
-import { PlaceMissing } from './PlaceMissing'
+import { PlaceMissing, PlaceWaiting } from './PlaceMissing'
 import { PlacePage } from './PlacePage'
 import type { Place } from './tag.model'
 
@@ -33,7 +33,7 @@ export function CombinedScreen(): ReactNode {
     [wanted, library],
   )
 
-  if (!library) return null
+  if (!library) return <PlaceWaiting />
   if (places.length === 0) return <PlaceMissing kind="combined" name="" />
 
   const change = (next: readonly Place[]): void => {

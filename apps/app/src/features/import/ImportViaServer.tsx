@@ -1,6 +1,7 @@
 import { ChromeSpacer } from '../../shell/ChromeSpacer'
 import type { ReactNode } from 'react'
 import { StyleSheet } from 'react-native-unistyles'
+import { BREAKPOINT } from '@selfmp3/client'
 import { useLayoutFlags } from '../../shell/useLayout'
 import { ServerAway } from '../../connection/ServerAway'
 import { useServerDirect } from '../../connection/useServerDirect'
@@ -66,6 +67,6 @@ export function ImportViaServer({
 const styles = StyleSheet.create(theme => ({
   screen: { flex: 1, backgroundColor: theme.colors.surface0 },
   content: { paddingBottom: 40 },
-  contentWide: { ...pageFrame(true), maxWidth: 820 },
+  contentWide: { ...pageFrame(true), maxWidth: BREAKPOINT },
   contentNarrow: pageFrame(false),
 }))

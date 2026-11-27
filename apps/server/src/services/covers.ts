@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 import { messageOf } from '@selfmp3/shared'
 import type { Config } from '../config.js'
 import { fetchPublic, isPublicAddress } from '../http/publicWeb.js'
@@ -144,7 +145,7 @@ export class CoverService {
         this.#logger.warn('could not make a cover a JPEG', { songId, message: messageOf(error) })
       }
       // Between covers, so a big library's pass never holds the server up.
-      await new Promise(resolve => setImmediate(resolve))
+      await setImmediate()
     }
     if (converted > 0) this.#logger.info('made kept covers JPEGs', { converted })
     return converted
@@ -323,11 +324,11 @@ export class CoverService {
     try {
       const file = await fetchPublic(
         url,
-        { signal: AbortSignal.timeout(10_000), limit: MAX_COVER_BYTES },
+        { signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS), limit: MAX_COVER_BYTES },
         this.#allowed,
       )
       // Guard against a redirect to an HTML error page.
-      if (!file?.data || file.data.length < 512) return null
+      if (!file?.data || file.data.length < MIN_COVER_BYTES) return null
       const extension = file.contentType.includes('png')
         ? '.png'
         : file.contentType.includes('webp')
@@ -341,12 +342,7 @@ export class CoverService {
 
   /** Keep a picture `fetchFromUrl` gave as the song's cover; false when it would not go. */
   async saveFetched(songId: number, picture: FetchedCover): Promise<boolean> {
-    try {
-      await this.save(songId, picture.data, picture.extension)
-      return true
-    } catch {
-      return false
-    }
+    return (await this.save(songId, picture.data, picture.extension)) === 'kept'
   }
 }
 
@@ -363,5 +359,7 @@ async function isFile(file: string): Promise<boolean> {
   )
 }
 
+const COVER_FETCH_TIMEOUT_MS = 10_000
+const MIN_COVER_BYTES = 512
 /** Cover art is tens of kilobytes; past this it is not cover art. */
 const MAX_COVER_BYTES = 8 * 1024 * 1024

@@ -197,12 +197,11 @@ export const RoomWantSchema = z.object({
 export type RoomWant = z.infer<typeof RoomWantSchema>
 
 /** A friend's shelf: one tag or playlist of theirs, for the room to add from. */
-export const RoomShelfSchema = z.object({
+const RoomShelfSchema = z.object({
   member: RoomIdSchema,
   name: TextSchema.min(1),
   songs: z.array(RoomSongSchema).max(500),
 })
-export type RoomShelf = z.infer<typeof RoomShelfSchema>
 
 /** The room as the doorman keeps it. Everything here is the members' to see. */
 export const RoomDocSchema = z.object({

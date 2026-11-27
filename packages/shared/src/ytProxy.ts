@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { bytesToHex } from './base64.js'
 import { DEFAULT_APP_URL } from './cloud.js'
 
 /**
@@ -129,22 +130,6 @@ export const YtProxyExtensionMessageSchema = z.discriminatedUnion('type', [
 ])
 export type YtProxyExtensionMessage = z.infer<typeof YtProxyExtensionMessageSchema>
 
-/** Bytes as base64, in slices: one `fromCharCode` over a megabyte overflows the stack. */
-export function bytesToBase64(bytes: Uint8Array): string {
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  }
-  return btoa(binary)
-}
-
-export function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return bytes
-}
-
 /**
  * Whether the carrier sends `url` signed in, when the person has turned that
  * on in the extension's options (docs/features/client-download.md, "Signed
@@ -166,6 +151,5 @@ export function signsIn(url: string): boolean {
 export async function sapisidHash(sapisid: string, seconds: number): Promise<string> {
   const input = new TextEncoder().encode(`${seconds} ${sapisid} https://www.youtube.com`)
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', input))
-  const hex = [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('')
-  return `SAPISIDHASH ${seconds}_${hex}`
+  return `SAPISIDHASH ${seconds}_${bytesToHex(digest)}`
 }

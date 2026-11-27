@@ -143,24 +143,20 @@ export function ShelfCard({
 }
 
 /**
- * A song on a shelf: its cover, its title and its artist (and `more`, a line
- * of the shelf's own). Says "Play <title> by <artist>" to a screen reader and
- * the same on hover, where the card cuts a long name short; a right-click
- * opens the song's menu.
+ * A song on a shelf: its cover, its title and its artist. Says
+ * "Play <title> by <artist>" to a screen reader and the same on hover, where
+ * the card cuts a long name short; a right-click opens the song's menu.
  */
 export function SongCard({
   song,
   size,
   onPress,
-  more,
   titleLines,
   testID,
 }: {
   song: Song
   size: number
   onPress: () => void
-  /** A third line: when it was last played. */
-  more?: string
   titleLines?: number
   testID?: string
 }): ReactNode {
@@ -173,7 +169,7 @@ export function SongCard({
       width={size}
       cover={<Cover uri={art(song)} title={song.album || song.title} size={size} />}
       title={song.title}
-      lines={more ? [artist, more] : [artist]}
+      lines={[artist]}
       titleLines={titleLines}
       onPress={onPress}
       label={`Play ${song.title} by ${artist}`}

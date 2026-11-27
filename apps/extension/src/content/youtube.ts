@@ -145,10 +145,10 @@ function undo(clickedPill: PillHandles, videoId: string): void {
   clickedPill.draw({ state: 'removing', progress: null, jobId: null, message: null })
   void (async () => {
     const reply = await askPage({ type: 'pillUndo', url: youtubeWatchUrl(videoId) })
+    if (reply.ok) checks?.markNotOwned(videoId)
     if (!pill || pill.videoId !== videoId) return
     if (reply.ok) {
       pill.draw(reply.value)
-      checks?.markNotOwned(videoId)
       return
     }
     pill.draw({ state: 'failed', progress: null, jobId: null, message: reply.message })
@@ -169,10 +169,10 @@ function clicked(clickedPill: PillHandles): void {
       type: 'pillImport',
       url: youtubeWatchUrl(videoId),
     })
+    if (reply.ok) ownedIfIn(videoId, reply.value)
     if (!pill || pill.videoId !== videoId) return
     if (reply.ok) {
       pill.draw(reply.value)
-      ownedIfIn(videoId, reply.value)
       if (reply.value.state === 'importing' || reply.value.state === 'queued') follow(videoId)
     } else {
       pill.draw({ state: 'failed', progress: null, jobId: null, message: reply.message })

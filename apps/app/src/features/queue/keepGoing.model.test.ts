@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_QUEUE, SOUND_DIMENSIONS, type QueueState, type Song } from '@selfmp3/shared'
 
-import { keepGoingDue, keepGoingSongs } from './keepGoing.model'
+import { keepGoingDue, keepGoingSongs, trimmedToEnd } from './keepGoing.model'
 
 const NOW = Date.parse('2026-10-25T12:00:00.000Z')
 
@@ -30,6 +30,17 @@ describe('keep going', () => {
     expect(keepGoingDue(queue([1, 2]), false)).toBe(false)
     expect(keepGoingDue({ ...queue([1, 2]), repeat: 'all' }, true)).toBe(false)
     expect(keepGoingDue(EMPTY_QUEUE, true)).toBe(false)
+  })
+
+  it('notices when upcoming songs were cleared rather than played through', () => {
+    // Clear the rest, or swipe away the last upcoming song: same song playing, now at the end.
+    expect(trimmedToEnd(queue([1, 2, 3], 0), queue([1], 0))).toBe(true)
+    expect(trimmedToEnd(queue([10, 1, 2], 1), queue([1], 0))).toBe(true)
+    expect(trimmedToEnd(queue([10, 1, 2], 1), queue([10, 1], 1))).toBe(true)
+    // Advancing into the last song, or starting a single song, is not a trim.
+    expect(trimmedToEnd(queue([1, 2], 0), queue([1, 2], 1))).toBe(false)
+    expect(trimmedToEnd(queue([1, 2, 3], 0), queue([9], 0))).toBe(false)
+    expect(trimmedToEnd(EMPTY_QUEUE, queue([1], 0))).toBe(false)
   })
 
   it('adds songs that sound like the last ones, nearest first', () => {

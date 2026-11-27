@@ -858,12 +858,16 @@ export function playlistEditHere(
 ): { songIds: number[]; why: Map<number, string> } {
   const inIt = new Set(current)
   const why = new Map<number, string>()
-  const mapped = answer.songs.flatMap(pick => {
-    const id = onDevice(pick.songId)
-    if (id === undefined) return []
-    if (pick.why) why.set(id, pick.why)
-    return [id]
-  })
+  const mapped = [
+    ...new Set(
+      answer.songs.flatMap(pick => {
+        const id = onDevice(pick.songId)
+        if (id === undefined) return []
+        if (pick.why && !why.has(id)) why.set(id, pick.why)
+        return [id]
+      }),
+    ),
+  ]
   if (answer.op === 'sort') {
     const order = mapped.filter(id => inIt.has(id))
     const placed = new Set(order)
@@ -879,12 +883,16 @@ export function deleteSongsHere(
   onDevice: (serverId: number) => number | undefined,
 ): { songIds: number[]; why: Map<number, string> } {
   const why = new Map<number, string>()
-  const songIds = answer.songs.flatMap(pick => {
-    const id = onDevice(pick.songId)
-    if (id === undefined) return []
-    if (pick.why) why.set(id, pick.why)
-    return [id]
-  })
+  const songIds = [
+    ...new Set(
+      answer.songs.flatMap(pick => {
+        const id = onDevice(pick.songId)
+        if (id === undefined) return []
+        if (pick.why && !why.has(id)) why.set(id, pick.why)
+        return [id]
+      }),
+    ),
+  ]
   return { songIds, why }
 }
 

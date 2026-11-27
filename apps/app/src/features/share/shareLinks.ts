@@ -40,9 +40,10 @@ async function session(): Promise<string> {
 
 /** A link, as whoever opens it sees it: signed in, it is remembered among theirs. */
 export function useShareLink(id: string | null, key: string | null): UseQueryResult<ShareLink> {
-  const { status } = useConnection()
+  const { status, fromCloud } = useConnection()
+  const signedIn = status === 'ready' && fromCloud
   return useQuery({
-    queryKey: [...KEY, 'one', id],
+    queryKey: [...KEY, 'one', id, key, signedIn],
     queryFn: async () => shareApi.open(await maybeSession(), id ?? '', key ?? '', getDeviceId()),
     enabled: id !== null && key !== null && status !== 'loading',
     staleTime: 60_000,
@@ -90,7 +91,7 @@ export function useShareAsk(id: string, key: string): (name: string) => Promise<
   return useCallback(
     async (name: string) => {
       const next = await shareApi.ask(await maybeSession(), id, key, name)
-      queryClient.setQueryData([...KEY, 'one', id], next)
+      queryClient.setQueriesData({ queryKey: [...KEY, 'one', id] }, next)
       return next
     },
     [id, key, queryClient],
@@ -103,7 +104,7 @@ export function useShareAct(): (id: string, action: ShareAction) => Promise<Shar
   return useCallback(
     async (id: string, action: ShareAction) => {
       const next = await shareApi.act(await session(), id, action)
-      if (next) queryClient.setQueryData([...KEY, 'one', id], next)
+      if (next) queryClient.setQueriesData({ queryKey: [...KEY, 'one', id] }, next)
       else queryClient.removeQueries({ queryKey: [...KEY, 'one', id] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'sent'] })
       void queryClient.invalidateQueries({ queryKey: [...KEY, 'received'] })

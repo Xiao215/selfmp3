@@ -125,8 +125,7 @@ export const DescribeResultSchema = z.object({
 export type DescribeResult = z.infer<typeof DescribeResultSchema>
 
 /** What a tag change does: songs gain or lose the tag, or the tag itself is renamed, merged or deleted. */
-export const TagChangeOpSchema = z.enum(['add', 'remove', 'rename', 'merge', 'delete'])
-export type TagChangeOp = z.infer<typeof TagChangeOpSchema>
+const TagChangeOpSchema = z.enum(['add', 'remove', 'rename', 'merge', 'delete'])
 
 /**
  * One change to the tags, to approve (docs/features/ai.md, "Tags"). `by` says
@@ -183,8 +182,7 @@ export const ASK_CLARIFY_OPTIONS = 3
  * it, from where the turn stands on its page, so it stays the same however
  * many turns are sent after it.
  */
-export const AskHandleSchema = z.string().regex(/^t\d{1,3}\.\d{1,2}$/)
-export type AskHandle = z.infer<typeof AskHandleSchema>
+const AskHandleSchema = z.string().regex(/^t\d{1,3}\.\d{1,2}$/)
 
 /** What an answer showed, as an object a follow-up can name. */
 export const AskObjectKindSchema = z.enum([

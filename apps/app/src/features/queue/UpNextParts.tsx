@@ -331,7 +331,7 @@ export function UpNextList({
   })
   const playedAt = upNextWindow({
     count: played.length,
-    runTop: headHeight + next.length * rowHeight + afterNextHeight + playedLabel,
+    runTop: headHeight + next.length * rowHeight + (afterNext ? afterNextHeight : 0) + playedLabel,
     scrollTop,
     span,
     rowHeight,

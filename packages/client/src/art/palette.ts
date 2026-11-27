@@ -8,7 +8,7 @@
  * same cover the same way.
  */
 
-import type { CoverTone } from '@selfmp3/shared'
+import { clamp, type CoverTone } from '@selfmp3/shared'
 import { oklchToHex } from '../theme/oklch.js'
 
 export type Rgb = readonly [number, number, number]
@@ -95,7 +95,7 @@ export function placeholderPalette(songId: number): [Rgb, Rgb, Rgb] {
  * ground — so the swap moves shades, not hues.
  */
 export function tonePalette({ hue, chroma }: CoverTone): [Rgb, Rgb, Rgb] {
-  const c = Math.min(Math.max(chroma, 0.06), 0.16)
+  const c = clamp(chroma, 0.06, 0.16)
   return [
     hexToRgb(oklchToHex(0.72, c, hue)),
     hexToRgb(oklchToHex(0.64, c * 0.9, (hue + 45) % 360)),
@@ -116,7 +116,7 @@ export const rgba = ([r, g, b]: Rgb, alpha = 1): string =>
 /* The page is dark, so the glow colours must be light enough to glow. */
 function liftForDark(colour: Rgb): Rgb {
   const [h, s, l] = rgbToHsl(...colour)
-  return hslToRgb(h, Math.min(0.85, s), Math.max(0.5, Math.min(0.78, l)))
+  return hslToRgb(h, Math.min(0.85, s), clamp(l, 0.5, 0.78))
 }
 
 /* A ground has to stay dark whatever the cover is, so it gets a ceiling, not an offset. */
@@ -127,7 +127,7 @@ function deepen(colour: Rgb): Rgb {
 
 function shiftLightness(colour: Rgb, delta: number): Rgb {
   const [h, s, l] = rgbToHsl(...colour)
-  return hslToRgb(h, s, Math.max(0.06, Math.min(0.9, l + delta)))
+  return hslToRgb(h, s, clamp(l + delta, 0.06, 0.9))
 }
 
 function luminance([r, g, b]: Rgb): number {

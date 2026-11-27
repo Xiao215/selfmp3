@@ -12,15 +12,6 @@ import { Slider } from '../../ui/components/Slider'
 import { Card, Tile } from './SettingsParts'
 import { Fold } from '../../ui/components/Fold'
 
-/**
- * Each preset's swatch colour, worked out once: the card redraws on every
- * frame of a hue drag, and building seven accents per frame was most of it.
- */
-const PRESET_SWATCHES = ACCENT_PRESETS.map(preset => {
-  const built = buildAccent(preset.hue)
-  return { hue: preset.hue, name: preset.name, fill: built.accent, tick: built.onAccent }
-})
-
 /** The theme tile's steps, in the order a press goes through them. */
 const THEMES: readonly { value: ThemeChoice; label: string }[] = [
   { value: 'dark', label: 'Dark' },
@@ -61,7 +52,20 @@ export function AccentCard(): ReactNode {
   const [open, setOpen] = useState(own)
   // Ringed in the ink, whichever accent is chosen: the ring is the choice.
   const ring = ui.colors.textPrimary
-  const swatches = useMemo(() => PRESET_SWATCHES.map(each => ({ ...each, ring })), [ring])
+  const swatches = useMemo(
+    () =>
+      ACCENT_PRESETS.map(preset => {
+        const built = buildAccent(preset.hue, ui.scheme)
+        return {
+          hue: preset.hue,
+          name: preset.name,
+          fill: built.accent,
+          tick: built.onAccent,
+          ring,
+        }
+      }),
+    [ui.scheme, ring],
+  )
   return (
     <Card title="Accent">
       <View style={styles.swatches}>

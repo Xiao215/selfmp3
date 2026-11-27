@@ -200,6 +200,15 @@ export function Popup(): ReactNode {
   const undo = useMutation({
     mutationFn: (url: string) => ask({ type: 'undo', url }),
     onSuccess: (_, url) => {
+      if (foundJob) {
+        const undoneId = foundJob.id
+        setStarted(previous => {
+          if (!previous.has(undoneId)) return previous
+          const next = new Set(previous)
+          next.delete(undoneId)
+          return next
+        })
+      }
       setImportAnyway(false)
       // Every state of this link's import, whichever key the popup is on.
       queryClient.setQueriesData({ queryKey: ['undoState', url] }, 'undone')
@@ -250,6 +259,7 @@ export function Popup(): ReactNode {
     onSuccess: result => {
       setStarted(previous => new Set([...previous, ...result.jobs.map(each => each.id)]))
       setImportAnyway(false)
+      if (link !== null) queryClient.removeQueries({ queryKey: ['undoState', link] })
       // Show the new job at once rather than after the next read of the queue.
       queryClient.setQueryData<ImportQueue>(['queue'], previous => ({
         jobs: [...result.jobs, ...(previous?.jobs ?? [])],
@@ -268,6 +278,7 @@ export function Popup(): ReactNode {
       ask({ type: 'requestImport', url: link ?? '', ...input }),
     onSuccess: () => {
       setImportAnyway(false)
+      if (link !== null) queryClient.removeQueries({ queryKey: ['undoState', link] })
       void queryClient.invalidateQueries({ queryKey: ['requests'] })
     },
   })

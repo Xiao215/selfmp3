@@ -2,6 +2,7 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import {
   bucketPlace,
+  DAY_MS,
   HASH_NAMED_FOLDERS,
   messageOf,
   CLOUD_FORMAT_UNREADABLE,
@@ -166,14 +167,14 @@ const LOGS_TIDIED_AT_ONCE = 100
  * deleted once they are this old: a server that moved to another computer
  * left its last three behind for good.
  */
-const OTHERS_SNAPSHOTS_KEPT_MS = 30 * 24 * 60 * 60_000
+const OTHERS_SNAPSHOTS_KEPT_MS = 30 * DAY_MS
 
 /**
  * Audio and words in the bucket that nothing names and nothing put in the
  * trash go once this server has known of them this long: what an import that
  * failed halfway uploaded, or a server that lost its database left behind.
  */
-const ORPHANS_KEPT_MS = 30 * 24 * 60 * 60_000
+const ORPHANS_KEPT_MS = 30 * DAY_MS
 
 /**
  * A snapshot that changes nothing but what arrives after a song does — its
@@ -677,9 +678,13 @@ export class CloudSyncService {
     // Carry on with what was known while the doorman is asked.
     if (session.storage && !this.#store) this.#useDoorman(session)
     if (this.#store) void this.#pass()
+    const generation = this.#generation
     try {
-      this.#adoptAccount(session.token, await this.#doorman.me(session.token))
+      const me = await this.#doorman.me(session.token)
+      if (this.#stopped || generation !== this.#generation) return
+      this.#adoptAccount(session.token, me)
     } catch (error) {
+      if (this.#stopped || generation !== this.#generation) return
       if (error instanceof CloudError && error.kind === 'auth') this.#sessionEnded(error)
       this.#logger.warn('could not refresh the cloud account', { message: messageOf(error) })
     }
@@ -851,7 +856,7 @@ export class CloudSyncService {
       if (await this.#libraryFiles.uploadPlays(store))
         this.#playsCovered = this.#deps.sync?.cursors() ?? {}
 
-      if (generation !== this.#generation) return
+      if (generation !== this.#generation || this.#stopped) return
       const outcome = await this.#publish(store)
 
       // Held back, the snapshot in the bucket is still the one before: a file
@@ -956,7 +961,7 @@ export class CloudSyncService {
       // A copy something may still be writing is sent once it has been
       // left alone a while, and a pass comes back for it then.
       if (!state || state.audioSig !== signatures.audio) {
-        const wait = stillIn(file.mtimeMs, this.#stillMs.send)
+        const wait = stillIn(file.mtimeMs, this.#stillMs.send, this.#now().getTime())
         if (wait > 0) {
           stillWriting++
           this.#passOnceStill(wait)
@@ -1551,7 +1556,8 @@ export class CloudSyncService {
 
   /** A pass in `wait` ms, or sooner if one is already due sooner. */
   #passOnceStill(wait: number): void {
-    const at = Date.now() + wait
+    const now = this.#now().getTime()
+    const at = now + wait
     if (this.#stopped || (this.#stillTimer && this.#stillAt <= at)) return
     if (this.#stillTimer) clearTimeout(this.#stillTimer)
     this.#stillAt = at
@@ -1560,7 +1566,7 @@ export class CloudSyncService {
         this.#stillTimer = null
         this.kick()
       },
-      Math.max(0, at - Date.now()),
+      Math.max(0, at - this.#now().getTime()),
     )
     this.#stillTimer.unref()
   }
@@ -1613,7 +1619,7 @@ export class CloudSyncService {
             changed++
             continue
           }
-          const wait = stillIn(file.mtimeMs, this.#stillMs.letGo)
+          const wait = stillIn(file.mtimeMs, this.#stillMs.letGo, this.#now().getTime())
           if (wait > 0) {
             this.#passOnceStill(wait)
             continue
@@ -2195,8 +2201,8 @@ export class CloudSyncService {
  * (scanner.ts): a time far ahead of this clock is a clock that is wrong, not
  * a writer, and waiting for it would be waiting for ever.
  */
-function stillIn(mtimeMs: number, forMs: number): number {
-  const since = Math.abs(Date.now() - mtimeMs)
+function stillIn(mtimeMs: number, forMs: number, now: number): number {
+  const since = Math.abs(now - mtimeMs)
   return since < forMs ? forMs - since : 0
 }
 

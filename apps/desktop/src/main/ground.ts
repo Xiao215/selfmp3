@@ -37,7 +37,7 @@ let told: string | null = null
 
 /** Called by the `setWindowGround` handler: the window takes the colour now, and keeps it. */
 export function setWindowGround(window_: BrowserWindow | null, colour: string): void {
-  window_?.setBackgroundColor(colour)
+  if (window_ && !window_.isDestroyed()) window_.setBackgroundColor(colour)
   if (colour === told) return
   told = colour
   try {

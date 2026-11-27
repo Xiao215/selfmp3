@@ -229,10 +229,10 @@ function ShelfPicker({ state }: { state: RoomState }): ReactNode {
  * server, and is kept by nobody.
  */
 export function LinkPick({ state, url }: { state: RoomState; url: string }): ReactNode {
-  const [found, setFound] = useState<{ url: string; song: RoomSong | null } | null>(null)
+  const [found, setFound] = useState<{ url: string; song: RoomSong } | null>(null)
   const [added, setAdded] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const song = found?.url === url ? found.song : undefined
+  const song = found?.url === url ? found.song : null
 
   const look = async (): Promise<void> => {
     setBusy(true)
@@ -262,8 +262,7 @@ export function LinkPick({ state, url }: { state: RoomState; url: string }): Rea
         />
       ) : (
         <Button
-          label={song === null ? 'Nothing plays at that link' : 'Look up this link'}
-          disabled={song === null}
+          label="Look up this link"
           busy={busy}
           onPress={() => void look()}
           testID="room-link-look"

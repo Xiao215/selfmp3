@@ -41,14 +41,18 @@ import { PROPOSALS } from './askTurns.model'
 import { label } from '../../ui/surfaces'
 import { ScrollView } from '../../ui/components/Scroll'
 
-/** Cards a computer's keys work on while the field is empty: the reviews. */
-export const TAKES_KEYS: ReadonlySet<Answer['kind']> = new Set([
+/** Cards a computer's keys work on while the field is empty: the reviews (not a sort, which has no ticks). */
+const REVIEW_CARDS: ReadonlySet<Answer['kind']> = new Set([
   'tags',
   'tidy',
   'copies',
   'playlistSongs',
   'deleteSongs',
 ])
+
+export function cardTakesKeys(card: Answer): boolean {
+  return REVIEW_CARDS.has(card.kind) && !(card.kind === 'playlistSongs' && card.op === 'sort')
+}
 
 /**
  * What one reply to Ask shows (docs/features/ai.md): its own words, then
@@ -59,9 +63,9 @@ export const TAKES_KEYS: ReadonlySet<Answer['kind']> = new Set([
  * card under a quiet heading of what it is (`cardHeading`), tone on tone as
  * the cards always are. A proposal done with folds to what came of it
  * (`outcomes`, by the card's place), its siblings left as they are. Only the
- * first list asked to play plays as it comes, and only the first review
- * still open takes the computer's keys. A proposal a later one took the place
- * of (`outdated`) stays to read, greyed, its buttons out of reach.
+ * first review still open takes the computer's keys. A proposal a later one
+ * took the place of (`outdated`) stays to read, greyed, its buttons out of
+ * reach.
  */
 export function AnswerBody({
   reply,
@@ -76,7 +80,6 @@ export function AnswerBody({
   openList = null,
   changedFrom = null,
   outdated,
-  beside = false,
 }: {
   reply: AskReply
   text: string
@@ -97,14 +100,10 @@ export function AnswerBody({
   changedFrom?: ChangedFrom | null
   /** Its proposals a later one of the same kind took the place of, by place (`outdatedCards`). */
   outdated?: ReadonlySet<number>
-  /** Room to the side (Ask on a computer): words with the songs they name beside them. */
-  beside?: boolean
 }): ReactNode {
   const several = reply.cards.length > 1
-  const playsNow = reply.cards.findIndex(card => card.kind === 'songs' && card.lead === 'play')
   const takesKeys = reply.cards.findIndex(
-    (card, index) =>
-      TAKES_KEYS.has(card.kind) && outcomes[index] === undefined && !outdated?.has(index),
+    (card, index) => cardTakesKeys(card) && outcomes[index] === undefined && !outdated?.has(index),
   )
   return (
     <View style={styles.reply}>
@@ -133,10 +132,8 @@ export function AnswerBody({
                   text={text}
                   onDone={() => undefined}
                   listHeight={listHeight}
-                  playNow={false}
                   openList={null}
                   changedFrom={null}
-                  beside={beside}
                 />
               </Outdated>
             ) : (
@@ -150,11 +147,9 @@ export function AnswerBody({
                 onKeys={index === takesKeys ? onKeys : undefined}
                 onAsk={onAsk}
                 onCarriedOut={onCarriedOut && (said => onCarriedOut(index, said))}
-                playNow={index === playsNow}
                 onOpenList={onOpenList}
                 openList={openList}
                 changedFrom={changedFrom}
-                beside={beside}
               />
             )}
           </View>
@@ -212,7 +207,7 @@ function Outcome({ answer, outcome }: { answer: Answer; outcome: string }): Reac
 /**
  * One card of a reply, by its kind: every card is a proposal with its own
  * button, and nothing changes until it is pressed — except controlling what
- * plays ("skip this song"), which is done at once, and a list asked to play.
+ * plays ("skip this song"), which is done at once.
  */
 function AnswerCard({
   answer,
@@ -222,11 +217,9 @@ function AnswerCard({
   onKeys,
   onAsk,
   onCarriedOut,
-  playNow,
   onOpenList,
   openList,
   changedFrom,
-  beside,
 }: {
   answer: Answer
   text: string
@@ -236,12 +229,9 @@ function AnswerCard({
   onKeys?: (keys: AnswerKeys | null) => void
   onAsk?: (text: string) => void
   onCarriedOut?: (said: string) => void
-  /** The reply's first list asked to play: played as it comes. */
-  playNow: boolean
   onOpenList?: (keptId: string) => void
   openList: string | null
   changedFrom: ChangedFrom | null
-  beside: boolean
 }): ReactNode {
   const router = useRouter()
   switch (answer.kind) {
@@ -251,7 +241,6 @@ function AnswerCard({
           answer={answer}
           text={text}
           onPlayed={onDone}
-          playNow={playNow}
           onOpenHere={onOpenList}
           openId={openList}
           changedFrom={changedFrom}
@@ -261,36 +250,22 @@ function AnswerCard({
       return <TogetherAnswer answer={answer} text={text} onDone={onDone} />
     case 'find':
       return <Found answer={answer} text={text} onDone={onDone} />
-    case 'explore': {
-      const words = (
-        <Words
-          text={answer.say}
-          testID="ask-explore-say"
-          // Music it told you about that you don't have: asked for next, as Get it.
-          get={answer.get && onAsk ? () => onAsk(`Get ${answer.get}`) : undefined}
-        />
-      )
-      const picks = (
-        <SongPicks
-          picks={answer.songIds.slice(0, 20).map(songId => ({ songId, why: null }))}
-          text={text}
-          onDone={onDone}
-        />
-      )
-      // With room, the songs it names stand beside the words, in a card of their
-      // own, rather than trailing under them (S1); a narrow page wraps them under.
-      return beside && answer.songIds.length > 0 ? (
-        <View style={styles.beside}>
-          <View style={styles.besideWords}>{words}</View>
-          <View style={styles.besideSongs}>{picks}</View>
-        </View>
-      ) : (
+    case 'explore':
+      return (
         <>
-          {words}
-          {picks}
+          <Words
+            text={answer.say}
+            testID="ask-explore-say"
+            // Music it told you about that you don't have: asked for next, as Get it.
+            get={answer.get && onAsk ? () => onAsk(`Get ${answer.get}`) : undefined}
+          />
+          <SongPicks
+            picks={answer.songIds.slice(0, 20).map(songId => ({ songId, why: null }))}
+            text={text}
+            onDone={onDone}
+          />
         </>
       )
-    }
     case 'tags':
       return (
         <TagsReview
@@ -509,17 +484,6 @@ function SongPicks({
 
 const styles = StyleSheet.create(theme => ({
   answer: { color: theme.colors.textPrimary, ...textStyle('body') },
-  beside: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: space.xl },
-  besideWords: { flexGrow: 1, flexShrink: 1, flexBasis: 340, minWidth: 0 },
-  besideSongs: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 300,
-    minWidth: 0,
-    padding: space.sm,
-    borderRadius: radius.card,
-    backgroundColor: theme.colors.surface1,
-  },
   words: { gap: space.xs },
   wordsActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   muted: { color: theme.colors.textMuted, fontSize: type.small, fontWeight: '400' },

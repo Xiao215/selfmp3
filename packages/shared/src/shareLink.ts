@@ -1,5 +1,6 @@
 import { assertNever } from './exhaustive.js'
 import { formatDuration } from './format.js'
+import { DAY_MS } from './math.js'
 import type { RoomRefusal } from './room.js'
 import type { RoomFilePart, RoomSong } from './schemas/room.js'
 import {
@@ -27,8 +28,6 @@ import {
  * goes by itself. Once it ends it lends nothing more but its covers, for its
  * card (E1), and ninety days later the doorman forgets it.
  */
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /** A week with nothing played ends it. */
 export const SHARE_IDLE_MS = 7 * DAY_MS

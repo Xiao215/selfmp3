@@ -111,7 +111,10 @@ function listed(title: string, artists: string, duration: unknown): ListedTrack 
     title: name,
     artist: cleanArtist(artists.split(/\s*,\s*/)[0] ?? ''),
     album: '',
-    duration: typeof duration === 'number' ? parseDurationValue(String(duration), 'ms') : 0,
+    duration:
+      typeof duration === 'number' || typeof duration === 'string'
+        ? parseDurationValue(duration, 'ms')
+        : 0,
   }
 }
 

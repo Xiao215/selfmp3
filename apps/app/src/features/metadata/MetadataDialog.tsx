@@ -122,7 +122,15 @@ export function MetadataDialog({
   const suggested = suggest.ask.data?.suggestion ?? null
   // A listing by its place, or the Suggested card.
   const [selectedKey, setSelectedKey] = useState<number | 'ai'>(0)
-  const selected = selectedKey === 'ai' ? (suggested ?? undefined) : candidates[selectedKey]
+  const activeKey: number | 'ai' =
+    selectedKey === 'ai'
+      ? suggested
+        ? 'ai'
+        : 0
+      : selectedKey < candidates.length
+        ? selectedKey
+        : 0
+  const selected = activeKey === 'ai' ? (suggested ?? undefined) : candidates[activeKey]
   const diffs = useMemo(() => (selected ? diffFields(song, selected) : []), [song, selected])
   const { mutate: askMutate } = suggest.ask
   const askSuggestion = useCallback(
@@ -148,8 +156,9 @@ export function MetadataDialog({
     key: number | 'ai'
     fields: ReadonlySet<Field>
   } | null>(null)
-  const ticked = picked?.key === selectedKey ? picked.fields : defaultTicked(song, diffs)
-  const setTicked = (fields: ReadonlySet<Field>): void => setPicked({ key: selectedKey, fields })
+  const ticked = picked?.key === activeKey ? picked.fields : defaultTicked(song, diffs)
+  const tickedCount = diffs.filter(diff => ticked.has(diff.field)).length
+  const setTicked = (fields: ReadonlySet<Field>): void => setPicked({ key: activeKey, fields })
   const toggle = (field: Field): void => {
     const next = new Set(ticked)
     if (next.has(field)) next.delete(field)
@@ -269,7 +278,7 @@ export function MetadataDialog({
       {suggest.on ? (
         <SuggestedCard
           state={suggest.ask}
-          active={selectedKey === 'ai'}
+          active={activeKey === 'ai'}
           onAsk={() => askSuggestion(false)}
           onAgain={() => askSuggestion(true)}
           onPick={() => setSelectedKey('ai')}
@@ -278,7 +287,7 @@ export function MetadataDialog({
 
       <View role="radiogroup" accessibilityLabel="Candidates" style={styles.list}>
         {candidates.map((candidate, index) => {
-          const active = index === selectedKey
+          const active = index === activeKey
           const [ground, ink] = SOURCE_TONE[candidate.source]
           return (
             <Press
@@ -327,7 +336,7 @@ export function MetadataDialog({
                   <Text style={styles.part} accessibilityRole="header">
                     Changes to apply
                   </Text>
-                  <Pill text={`${count} of ${diffs.length}`} />
+                  <Pill text={`${tickedCount} of ${diffs.length}`} />
                 </View>
                 <View style={styles.diffActions}>
                   <Text

@@ -58,7 +58,7 @@ type Probed = {
 }
 
 /** Nothing but a link: a YouTube song, downloaded from where it was pasted. */
-const linked = (track: ProbedTrack): Row => ({
+export const fromYouTube = (track: ProbedTrack): Row => ({
   ...track,
   source: 'youtube',
   netease: null,
@@ -82,7 +82,7 @@ const byName = (track: ListedTrack, netease: Row['netease'] = null): Row => ({
 })
 
 /** A 网易云 song: from 网易云 when it gives the whole song, from YouTube when it would give a preview. */
-const fromNetease = (track: NeteaseTrack): Row =>
+export const fromNetease = (track: NeteaseTrack): Row =>
   track.free
     ? {
         url: track.url,
@@ -364,7 +364,7 @@ async function probeYouTube(deps: PreviewDeps, url: string): Promise<YouTubeProb
         'YouTube Music did not answer that search. Try again in a moment.',
       )
     }
-    return { kind: 'playlist', playlistTitle: query, tracks: tracks.map(linked) }
+    return { kind: 'playlist', playlistTitle: query, tracks: tracks.map(fromYouTube) }
   }
 
   const albumId = youtubeMusicAlbum(url)
@@ -378,7 +378,7 @@ async function probeYouTube(deps: PreviewDeps, url: string): Promise<YouTubeProb
   const channel = youtubeChannel(url)
   if (!channel) {
     const probed = await probeWithYtDlp(deps, url)
-    return { ...probed, tracks: probed.tracks.map(linked) }
+    return { ...probed, tracks: probed.tracks.map(fromYouTube) }
   }
 
   const artist = await deps.youtubeMusicArtists.topSongs(channel)
@@ -390,7 +390,7 @@ async function probeYouTube(deps: PreviewDeps, url: string): Promise<YouTubeProb
   const playlistTitle = artist.artist || null
   const songsList = artist.playlistUrl ? youtubePlaylistId(artist.playlistUrl) : null
   if (!artist.playlistUrl || !songsList)
-    return { kind: 'playlist', playlistTitle, tracks: artist.tracks.map(linked) }
+    return { kind: 'playlist', playlistTitle, tracks: artist.tracks.map(fromYouTube) }
   // The list is the artist's, so a song the page left out is credited to them,
   // not to the channel yt-dlp read it from ("ヨルシカ / n-buna Official").
   const list = await deps.youtubeMusicLists.playlist(songsList)
@@ -410,13 +410,13 @@ async function fromList(
   artist: string | null,
 ): Promise<YouTubeProbed> {
   if (list?.complete) {
-    return { kind: 'playlist', playlistTitle: list.title, tracks: list.tracks.map(linked) }
+    return { kind: 'playlist', playlistTitle: list.title, tracks: list.tracks.map(fromYouTube) }
   }
   const probed = await probeWithYtDlp(deps, url)
   return {
     kind: 'playlist',
     playlistTitle: list?.title ?? probed.playlistTitle,
-    tracks: withMusicDetails(probed.tracks, list?.tracks ?? [], artist).map(linked),
+    tracks: withMusicDetails(probed.tracks, list?.tracks ?? [], artist).map(fromYouTube),
   }
 }
 

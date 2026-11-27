@@ -1,7 +1,8 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { DAY_MS } from '@selfmp3/shared'
 import { z } from 'zod'
 import { prefs } from '../../ports/prefs'
+import { useMinute } from '../share/useMinute'
 import { PastRoomSchema, upgradePastRooms, type PastRoom } from './room.model'
 
 /**
@@ -74,6 +75,6 @@ const RECENT_MS = 3 * DAY_MS
 /** The rooms that ended in the last few days, newest first: Home's Recently played. */
 export function useRecentRooms(): readonly PastRoom[] {
   const all = usePastRooms()
-  const [now] = useState(() => Date.now())
+  const now = useMinute()
   return useMemo(() => all.filter(room => now - room.endedAt < RECENT_MS), [all, now])
 }

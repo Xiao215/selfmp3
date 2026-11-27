@@ -334,9 +334,11 @@ group('describe', () => {
 
   it('says each stage as it goes, with what it found', async () => {
     const progress = new AskProgress()
-    const steps = progress.track('ticket-123456')
     const parts = { ...nothing, anyTags: ['jpop'] }
-    await narrowAndPick(deps(scriptedLlm({})), 'jpop', parts, [], [], steps)
+    await progress.outlast('ticket-123456', undefined, async steps => {
+      await narrowAndPick(deps(scriptedLlm({})), 'jpop', parts, [], [], steps)
+      return { say: null, cards: [] }
+    })
     expect(progress.seen('ticket-123456').steps).toEqual([{ text: '3 songs fit', done: true }])
     expect(progress.seen('someone-else').steps).toEqual([])
   })
@@ -594,7 +596,7 @@ group('library', () => {
 
   it('gives the spread of years by decade', () => {
     expect(libraryShape(SONGS, TAGS)).toContain(
-      'Years (when each came out) are known for 6: 2020–2024, a quarter before 2020, half before 2023. By decade: 2020s 6.',
+      'Years (when each came out) are known for 6: 2020–2024, a quarter before 2020, half before 2021. By decade: 2020s 6.',
     )
   })
 

@@ -251,6 +251,27 @@ describe('songs a room is lent', () => {
     expect(doc.entries[0]).toMatchObject({ owner: null, addedBy: A })
   })
 
+  it('refuses a shelf song that lacks bucket audio or carries a link', () => {
+    expect(
+      applyRoomAction(
+        room(),
+        M,
+        { type: 'shelf', shelf: { name: 'Mix', songs: [LINK] } },
+        2000,
+        newId,
+      ),
+    ).toMatchObject({ refused: 'invalid' })
+    expect(
+      applyRoomAction(
+        room(),
+        M,
+        { type: 'shelf', shelf: { name: 'Mix', songs: [{ ...song('M1'), link: LINK.link }] } },
+        2000,
+        newId,
+      ),
+    ).toMatchObject({ refused: 'invalid' })
+  })
+
   it('lends a friend’s song to members while it is in the room, and not to someone who left', () => {
     let doc = act(room(), M, { type: 'add', song: song('M1') })
     const m1 = doc.entries[0]?.id ?? ''

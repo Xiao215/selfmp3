@@ -30,18 +30,18 @@ export function SuggestionLine({
   suggestion,
   index,
   onUse,
-  wide,
+  inCard,
 }: {
   suggestion: NameSuggestion
   index: number
   onUse: (index: number, names: Rename) => void
   /** In a phone's open card: no room kept for the box. */
-  wide: boolean
+  inCard: boolean
 }): ReactNode {
   const changes = suggestionChanges(suggestion)
   return (
     <View
-      style={[styles.suggestion, wide && styles.suggestionWide]}
+      style={[styles.suggestion, inCard && styles.suggestionInCard]}
       testID={`import-suggestion-${index}`}
     >
       <Sparkle size={iconSize.sub} />
@@ -118,7 +118,7 @@ const styles = StyleSheet.create(theme => ({
     paddingLeft: 34 + space.sm,
     paddingBottom: space.sm,
   },
-  suggestionWide: { paddingLeft: 0, paddingBottom: 0 },
+  suggestionInCard: { paddingLeft: 0, paddingBottom: 0 },
   suggestionWords: { flex: 1, minWidth: 0, gap: 1 },
   suggestionChange: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   // Wide enough for ARTIST, as the open card's field labels are.

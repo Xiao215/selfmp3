@@ -17,8 +17,14 @@ import { ApiError } from './error.js'
  * is added.
  */
 
+const NON_ROUTE_KEYS = [
+  'answersFromCloud',
+  'onCloudLibraryChanged',
+  'importDeviceFileTarget',
+] as const
+
 type Calls = Record<
-  Exclude<keyof Api, 'answersFromCloud' | 'onCloudLibraryChanged'>,
+  Exclude<keyof Api, (typeof NON_ROUTE_KEYS)[number]>,
   (api: Api) => Promise<unknown>
 >
 
@@ -79,6 +85,9 @@ const CALLS: Calls = {
   importAlreadyHave: api => api.importAlreadyHave([]),
   importEnqueue: api =>
     api.importEnqueue({ items: [], tagIds: [], playlistId: null, createPlaylistName: null }),
+  importDeviceRenew: api => api.importDeviceRenew('lease', [], [], null),
+  importDeviceStart: api => api.importDeviceStart('lease', 'job-1'),
+  importDeviceRelease: api => api.importDeviceRelease('lease', 'job-1', 'reason'),
   importQueue: api => api.importQueue(),
   cancelImport: api => api.cancelImport('job-1'),
   retryImport: api => api.retryImport('job-1'),
@@ -109,6 +118,7 @@ const CALLS: Calls = {
   updateSettings: api => api.updateSettings({}),
   stats: api => api.stats('month' as never),
   artistBackdrop: api => api.artistBackdrop('Aurora'),
+  setArtistNames: api => api.setArtistNames({ artist: 'Aurora', names: [] }),
   wrapped: api => api.wrapped('month' as never),
   gems: api => api.gems(5),
   songHistory: api => api.songHistory(1),
@@ -164,6 +174,15 @@ describe('the routes the app calls, in a cloud library', () => {
     }
     return codes
   }
+
+  it('names every route method on createApi', () => {
+    const skip = new Set<string>(NON_ROUTE_KEYS)
+    expect(Object.keys(CALLS).sort()).toEqual(
+      Object.keys(api)
+        .filter(key => !skip.has(key))
+        .sort(),
+    )
+  })
 
   it('are answered by the replica or said to need the server, never unknown', async () => {
     const unknown = [...(await answers())].filter(([, code]) => code === 'not_found')

@@ -78,3 +78,31 @@ jest.mock('react-native-worklets', () => ({
   ...jest.requireActual('react-native-worklets'),
   runOnUISync: (work, ...args) => work(...args),
 }))
+
+// TanStack Query's default five-minute garbage-collection timer on queries and
+// mutations keeps Jest workers open after a component unmounts unless disabled.
+jest.mock('@tanstack/react-query', () => {
+  const actual = jest.requireActual('@tanstack/react-query')
+  class TestQueryClient extends actual.QueryClient {
+    constructor(config = {}) {
+      super({
+        ...config,
+        defaultOptions: {
+          ...config.defaultOptions,
+          queries: {
+            gcTime: Infinity,
+            ...config.defaultOptions?.queries,
+          },
+          mutations: {
+            gcTime: Infinity,
+            ...config.defaultOptions?.mutations,
+          },
+        },
+      })
+    }
+  }
+  return {
+    ...actual,
+    QueryClient: TestQueryClient,
+  }
+})

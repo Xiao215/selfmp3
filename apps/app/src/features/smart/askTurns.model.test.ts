@@ -25,9 +25,20 @@ const turn = (id: number, patch: Partial<Turn> = {}): Turn => ({
 })
 
 describe('retried', () => {
-  it('waits again for the turn asked again, and only that one', () => {
-    const turns = [turn(1), turn(2, { answered: '(This could not be answered.)' })]
-    expect(retried(turns, 2).map(each => each.answered)).toEqual(['answer 1', null])
+  it('waits again for the turn asked again, clearing its lists and outcomes, and only that one', () => {
+    const turns = [
+      turn(1, { lists: [{ id: 'a', handle: 't1.1', lead: 'play' }] }),
+      turn(2, {
+        answered: '(This could not be answered.)',
+        lists: [{ id: 'b', handle: 't2.1', lead: 'play' }],
+        outcomes: { 0: 'Closed' },
+      }),
+    ]
+    const next = retried(turns, 2)
+    expect(next.map(each => each.answered)).toEqual(['answer 1', null])
+    expect(next[0]!.lists).toHaveLength(1)
+    expect(next[1]!.lists).toEqual([])
+    expect(next[1]!.outcomes).toEqual({})
   })
 })
 

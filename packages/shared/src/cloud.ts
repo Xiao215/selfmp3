@@ -1,3 +1,5 @@
+import { bytesToHex } from './base64.js'
+import { stripScheme } from './links.js'
 import {
   CLOUD_FORMAT,
   CloudFormatSchema,
@@ -33,9 +35,7 @@ export function randomHex(
 ): string {
   const drawn = new Uint8Array(bytes)
   random(drawn)
-  let out = ''
-  for (const byte of drawn) out += byte.toString(16).padStart(2, '0')
-  return out
+  return bytesToHex(drawn)
 }
 
 /**
@@ -554,7 +554,7 @@ export function bucketPlace(target: {
   readonly prefix: string
 }): { readonly host: string; readonly folder: string } {
   return {
-    host: target.endpoint.replace(/^https?:\/\//, ''),
+    host: stripScheme(target.endpoint),
     folder: target.prefix ? `${target.bucket}/${target.prefix}` : target.bucket,
   }
 }

@@ -276,17 +276,30 @@ export function askTools(
       const most = limit ?? 10
       const stats = deps.stats(range, scope ? LISTENING_POOL : most)
       steps.done()
+      const scoped = scope ? set.resolve(scope) : null
+      const inScope = scoped ? new Set(scoped.songs.map(song => song.id)) : null
+      const topSongs = stats.topSongs.filter(each => !inScope || inScope.has(each.songId))
       if (about === 'totals') {
+        if (!scoped) {
+          return {
+            range,
+            ...stats.totals,
+            minutes: Math.round(stats.totals.minutes),
+            streakDays: stats.streakDays,
+            longestStreakDays: stats.longestStreakDays,
+          }
+        }
         return {
           range,
-          ...stats.totals,
-          minutes: Math.round(stats.totals.minutes),
-          streakDays: stats.streakDays,
-          longestStreakDays: stats.longestStreakDays,
+          plays: topSongs.reduce((sum, each) => sum + each.plays, 0),
+          minutes: Math.round(topSongs.reduce((sum, each) => sum + each.minutes, 0)),
+          songsPlayed: topSongs.length,
+          songs: scoped.songs.length,
+          scopeMinutes: Math.round(scoped.songs.reduce((sum, song) => sum + song.duration, 0) / 60),
+          neverPlayed: scoped.songs.filter(song => song.playCount === 0).length,
+          ...(scoped.emptiedBy ? { emptiedBy: scoped.emptiedBy } : {}),
         }
       }
-      const inScope = scope ? new Set(set.resolve(scope).songs.map(song => song.id)) : null
-      const topSongs = stats.topSongs.filter(each => !inScope || inScope.has(each.songId))
       if (about === 'songs') {
         const listed = topSongs.slice(0, most)
         set.shown(listed.map(each => each.songId))

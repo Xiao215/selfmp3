@@ -117,11 +117,18 @@ export function PlacePage({
 
   const only = !combining && chosen.length === 1 ? chosen[0] : undefined
   const artistAlone = only?.kind === 'artist'
-  const songs = useMemo(() => {
-    const found = placeSongs(chosen, library?.songs ?? [], match)
-    // An artist alone reads by album; a mix reads newest first, as Library does.
-    return artistAlone ? albumsOf(found).flatMap(group => group.songs) : found
-  }, [chosen, library, artistAlone, match])
+  const albums = useMemo(() => {
+    if (!artistAlone) return null
+    return albumsOf(placeSongs(chosen, library?.songs ?? [], match))
+  }, [artistAlone, chosen, library, match])
+  // An artist alone reads by album; a mix reads newest first, as Library does.
+  const songs = useMemo(
+    () =>
+      albums
+        ? albums.flatMap(group => group.songs)
+        : placeSongs(chosen, library?.songs ?? [], match),
+    [albums, chosen, library, match],
+  )
   const ids = useMemo(() => songs.map(song => song.id), [songs])
   const selection = useSelection(ids)
   const lead = useMemo(() => songs.find(song => song.hasArt) ?? songs[0] ?? null, [songs])
@@ -273,6 +280,7 @@ export function PlacePage({
     <View style={styles.screen}>
       <PlaceSongs
         songs={songs}
+        albums={albums}
         selection={selection}
         source={source}
         byAlbum={artistAlone}
@@ -352,6 +360,7 @@ function Chips({
  */
 export function PlaceSongs({
   songs,
+  albums = null,
   selection,
   source,
   byAlbum,
@@ -361,6 +370,8 @@ export function PlaceSongs({
   empty,
 }: {
   songs: readonly Song[]
+  /** Pre-grouped albums when `byAlbum` is set, carrying each album's computed year. */
+  albums?: ReturnType<typeof albumsOf> | null
   /** The page's selection, which its ⋯ can start. */
   selection: Selection
   /** What Up next is called when a row plays the list, as the head's Play names it. */
@@ -377,6 +388,11 @@ export function PlaceSongs({
   const artFor = useArt()
   const { wide } = useLayoutFlags()
   const ids = useMemo(() => songs.map(song => song.id), [songs])
+  const groups = useMemo(() => {
+    if (!byAlbum) return null
+    const list = albums ?? albumsOf(songs)
+    return new Map(list.map(group => [group.album, group]))
+  }, [byAlbum, albums, songs])
   // Newest first, or an artist's albums one after another: the scrollbar's bubble says which.
   const scrollLabel = useMemo(() => sortLabel(byAlbum ? 'album' : 'addedAt'), [byAlbum])
   // Always mounted, told when to show, so it rises and sinks rather than appearing.
@@ -398,14 +414,23 @@ export function PlaceSongs({
       const row = renderRow({ item, index })
       const previous = index > 0 ? songs[index - 1] : undefined
       if (!byAlbum || (previous && !newAlbum(previous, item))) return row
+      const album = item.album.trim()
+      const group = groups?.get(album)
+      const coverSong = group?.songs.find(candidate => candidate.hasArt) ?? item
       return (
         <View>
-          <AlbumHeading song={item} artUri={artFor(item)} wide={wide} />
+          <AlbumHeading
+            album={album}
+            year={group ? group.year : item.year}
+            fallbackTitle={item.title}
+            artUri={artFor(coverSong)}
+            wide={wide}
+          />
           {row}
         </View>
       )
     },
-    [renderRow, artFor, byAlbum, songs, wide],
+    [renderRow, artFor, byAlbum, songs, groups, wide],
   )
 
   return (
@@ -428,22 +453,25 @@ export function PlaceSongs({
 }
 
 function AlbumHeading({
-  song,
+  album,
+  year,
+  fallbackTitle,
   artUri,
   wide,
 }: {
-  song: Song
+  album: string
+  year: number | null
+  fallbackTitle: string
   artUri: string | null | undefined
   wide: boolean
 }): ReactNode {
-  const album = song.album.trim()
   return (
     <View style={[styles.album, wide && styles.albumWide]}>
-      <Cover uri={artUri} title={album || song.title} size={28} />
+      <Cover uri={artUri} title={album || fallbackTitle} size={28} />
       <Text style={styles.albumName} numberOfLines={1}>
         {album || 'Other songs'}
       </Text>
-      {song.year ? <Text style={styles.albumYear}>{song.year}</Text> : null}
+      {album && year ? <Text style={styles.albumYear}>{year}</Text> : null}
     </View>
   )
 }

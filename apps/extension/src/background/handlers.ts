@@ -375,9 +375,12 @@ export function createHandlers({
       const result = await api.importEnqueue(request)
       await rememberTags(store, identity, request.tagIds)
       // So each can be undone for a while, from the pill or the popup.
-      for (const job of result.jobs) {
-        await recent.remember(job.url, { where: identity.baseUrl, jobId: job.id, uid: null })
-      }
+      await recent.rememberMany(
+        result.jobs.map(job => ({
+          url: job.url,
+          started: { where: identity.baseUrl, jobId: job.id, uid: null },
+        })),
+      )
       // The badge and the notification are about what this extension started.
       await watcher?.add(result.jobs, label)
       return result

@@ -1,4 +1,3 @@
-import { gunzipSync } from 'node:zlib'
 import {
   CLOUD_FORMAT,
   CloudSnapshotSchema,
@@ -25,6 +24,7 @@ import type { ImportRequest } from '../repositories/importRequests.js'
 import type { ArtistNamesRow } from '../repositories/names.js'
 import type { EmptiedPlaylist } from '../repositories/playlists.js'
 import type { EmptiedTag, StampRow } from '../repositories/sync.js'
+import { gunzipIfNeeded } from '../util/gzip.js'
 import { sha256 } from '../util/hash.js'
 
 /**
@@ -375,8 +375,7 @@ export function snapshotSongCount(
  * bytes it was given, and the real store returns what fetch already decoded.
  */
 function snapshotText(body: Buffer): string {
-  const gzipped = body.length > 1 && body[0] === 0x1f && body[1] === 0x8b
-  return (gzipped ? gunzipSync(body) : body).toString('utf8')
+  return gunzipIfNeeded(body).toString('utf8')
 }
 
 /**

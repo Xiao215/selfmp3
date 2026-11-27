@@ -21,11 +21,12 @@ import { readOptions } from './options.js'
  */
 
 const store = idbStore()
+const workerFetch: typeof fetch = (input, init) => fetch(input, init)
 /**
  * The bucket, built once: it holds this device's replica of the library, and
  * two of them would hand out the same log sequence number twice (cloud.ts).
  */
-const cloud = createCloud(store, (input, init) => fetch(input, init))
+const cloud = createCloud(store, workerFetch)
 
 /*
  * The badge's colours, from the theme itself rather than a hand copy, which
@@ -69,7 +70,6 @@ const watcher = createWatcher({
   notify,
 })
 
-const workerFetch: typeof fetch = (input, init) => fetch(input, init)
 /** One route for the pages and the pill alike, memoised for a minute (connection.ts). */
 const router = workerRouter({ store, fetch: workerFetch, cloud })
 
@@ -137,7 +137,7 @@ installMenus({ quickImport, openReview: openPopupWindow })
 // The app's requests to YouTube, carried past CORS for the page (ytProxy.ts).
 chrome.runtime.onConnectExternal.addListener(
   ytProxy({
-    fetch: (input, init) => fetch(input, init),
+    fetch: workerFetch,
     pages: YT_PROXY_PAGES,
     // Off unless the person turned it on in the options; then the cookie Chrome keeps for YouTube.
     signIn: async () => {

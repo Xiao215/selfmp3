@@ -54,7 +54,6 @@ interface ImportSource {
    * reads what the server made of it.
    */
   readonly editQueue: (change: QueueChange) => void
-  readonly invalidateLibrary: () => Promise<void>
 }
 
 /**
@@ -170,7 +169,6 @@ export function useImportSource(
       history: serverHistory.data,
       invalidateQueue: () => queryClient.invalidateQueries({ queryKey: viaKey(baseUrl) }),
       editQueue,
-      invalidateLibrary: () => queryClient.invalidateQueries({ queryKey: keys.library }),
     }
   }
   return {
@@ -185,6 +183,5 @@ export function useImportSource(
     // The history too: Clear and Remove change it as much as the queue.
     invalidateQueue: () => queryClient.invalidateQueries({ queryKey: queryKeys.importRoot }),
     editQueue,
-    invalidateLibrary: () => queryClient.invalidateQueries({ queryKey: queryKeys.library }),
   }
 }

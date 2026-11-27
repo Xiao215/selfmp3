@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Text, View, type LayoutChangeEvent } from 'react-native'
 import Reanimated from 'react-native-reanimated'
@@ -12,6 +12,7 @@ import {
   objectsOf,
   tooLongToAsk,
   type AskReply,
+  type AskStep,
   type ShownList,
 } from '@selfmp3/shared'
 import { ApiError, failureText, radius, space, textStyle, type } from '@selfmp3/client'
@@ -27,10 +28,10 @@ import { AnswerActions } from './AnswerParts'
 import type { AnswerKeys } from './answerKeys'
 import { askKept } from './askKept'
 import { keepAnswer, shownOnServer, understandingOf, useKeptAnswers } from './answers.store'
-import { fromLine, type Named, type Turn, type TurnList } from './askTurns.model'
+import { fromLine, type Named, type Turn, type TurnList, type Worked } from './askTurns.model'
 import { newTicket, useAskProgress } from './useAskProgress'
 import { useSmartServer } from './useSmartServer'
-import { Working } from './Working'
+import { Working, WorkedFold } from './Working'
 
 /**
  * An ask's query key: the server it went to, the turn, every question of the
@@ -51,7 +52,10 @@ function askKey(
 }
 
 /** What a turn's reply came to, as `ThreadTurn` tells the page. */
-export type Answered = Pick<Turn, 'answered' | 'lists' | 'objects' | 'kinds'>
+export type Answered = Pick<
+  Turn,
+  'answered' | 'lists' | 'objects' | 'kinds' | 'reply' | 'carried' | 'worked'
+>
 
 /** What a turn that failed was answered with, for the turns after it. */
 const FAILED = '(This could not be answered.)'
@@ -127,6 +131,9 @@ export const ThreadTurn = memo(function ThreadTurn({
   // and its answer collected if the response is lost (`askKept`). A new one
   // each time: a Stop meant for one request must not reach the next.
   const [ticket, setTicket] = useState<string | null>(null)
+  // The steps the answer took as they last stood, folded over it once it has come (D1).
+  const lastSteps = useRef<readonly AskStep[]>([])
+  const [worked, setWorked] = useState<Worked | null>(turn.worked)
   const answer = useQuery<AskReply>({
     queryKey: askKey(
       via,
@@ -140,7 +147,10 @@ export const ThreadTurn = memo(function ThreadTurn({
     queryFn: async ({ signal }) => {
       const named = newTicket()
       setTicket(named)
-      return askKept(
+      setWorked(null)
+      lastSteps.current = []
+      const began = Date.now()
+      const reply = await askKept(
         server.api!,
         {
           text: turn.asked,
@@ -155,14 +165,25 @@ export const ThreadTurn = memo(function ThreadTurn({
         },
         signal,
       )
+      // What it was waiting on, all done now: a step the last look saw running ran to its end.
+      const steps = lastSteps.current
+        .filter(step => !step.waiting)
+        .map(step => ({ ...step, done: true, parts: [] }))
+      setWorked(steps.length > 0 ? { steps, ms: Date.now() - began } : null)
+      return reply
     },
     enabled: server.api !== null && !tooLong,
     ...ASKS_MODEL,
     staleTime: Infinity,
+    // A turn kept with its reply (a conversation reopened) is drawn from it, never asked again.
+    initialData: turn.reply ?? undefined,
   })
   // Asked again after it failed (Try again) is waiting too.
   const waiting = !tooLong && (answer.isPending || (answer.isError && answer.isFetching))
   const live = useAskProgress(ticket, waiting)
+  useEffect(() => {
+    if (live && live.steps.length > 0) lastSteps.current = live.steps
+  }, [live])
   // The answer, or why there is none, fades in where the steps stood.
   const { entering: answerIn } = useFadeMotion()
   const data = answer.data
@@ -199,7 +220,7 @@ export const ThreadTurn = memo(function ThreadTurn({
     return lists
   }, [keptIds, keptAnswers, server.onServer])
   // A playback card is told as what it came to on this device ("Nothing is playing."), by its place.
-  const [carried, setCarried] = useState<Readonly<Record<number, string>>>({})
+  const [carried, setCarried] = useState<Readonly<Record<number, string>>>(turn.carried)
   const carriedOut = useCallback(
     (index: number, came: string) => setCarried(was => ({ ...was, [index]: came })),
     [],
@@ -241,13 +262,24 @@ export const ThreadTurn = memo(function ThreadTurn({
     if (
       recap !== null &&
       (recap !== turn.answered ||
+        (data ?? null) !== turn.reply ||
+        JSON.stringify(carried) !== JSON.stringify(turn.carried) ||
+        worked !== turn.worked ||
         JSON.stringify(lists) !== JSON.stringify(turn.lists) ||
         JSON.stringify(objects) !== JSON.stringify(turn.objects) ||
         kinds.join() !== turn.kinds.join())
     ) {
-      onAnswered(turn.id, { answered: recap, lists, objects, kinds })
+      onAnswered(turn.id, {
+        answered: recap,
+        lists,
+        objects,
+        kinds,
+        reply: data ?? null,
+        carried,
+        worked,
+      })
     }
-  }, [recap, lists, objects, kinds, turn, onAnswered])
+  }, [recap, data, carried, lists, objects, kinds, worked, turn, onAnswered])
   // Done with when every review in it is: only the newest answer's keys work, and only while one is open.
   const settled =
     data !== undefined &&
@@ -338,22 +370,26 @@ export const ThreadTurn = memo(function ThreadTurn({
                 ) : null}
               </View>
             ) : data ? (
-              <AnswerBody
-                reply={data}
-                text={turn.asked}
-                outcomes={turn.outcomes}
-                // A proposal acted on or put aside becomes what came of it; anything
-                // else stays to come back to.
-                onSettle={settleCard}
-                listHeight={listHeight}
-                onKeys={latest && !settled ? onKeys : undefined}
-                onAsk={onAsk}
-                onCarriedOut={carriedOut}
-                onOpenList={openHere}
-                openList={openId}
-                changedFrom={changedFrom}
-                outdated={outdated}
-              />
+              <>
+                {worked ? <WorkedFold worked={worked} /> : null}
+                <AnswerBody
+                  reply={data}
+                  text={turn.asked}
+                  outcomes={turn.outcomes}
+                  // A proposal acted on or put aside becomes what came of it; anything
+                  // else stays to come back to.
+                  onSettle={settleCard}
+                  listHeight={listHeight}
+                  onKeys={latest && !settled ? onKeys : undefined}
+                  onAsk={onAsk}
+                  onCarriedOut={carriedOut}
+                  onOpenList={openHere}
+                  openList={openId}
+                  changedFrom={changedFrom}
+                  outdated={outdated}
+                  broughtBack={turn.broughtBack ? turn.carried : null}
+                />
+              </>
             ) : null}
           </Reanimated.View>
         )}

@@ -60,6 +60,13 @@ import { sha256 } from '../util/hash.js'
  * than in the endpoint, where a queued request's time would count against
  * its timeout.
  *
+ * A task someone is watching (`watch`) streams its replies: the model's
+ * thinking as it writes it (cli-bridge's summaries, a sentence on what it
+ * found and will do next), each round's calls worded by their tools before
+ * any runs, each call as it runs, and the web searches and pages the model
+ * reads itself (cli-bridge's `web_tool` deltas). That is what Ask's list of
+ * steps is made of (`progress.ts`).
+ *
  * Schemas are zod v4 (`zod/v4`, shipped inside the zod already installed),
  * because v4 turns a schema into the JSON Schema the request carries; the rest
  * of the server stays on v3. Only this folder sees them.
@@ -112,6 +119,37 @@ export interface GenerateRequest<T> {
    * the mended one, which is taken as it is.
    */
   readonly check?: (value: T) => Promise<string | null>
+  /** Told how the call is going, for someone waiting on it: its replies then stream. */
+  readonly watch?: Watch
+}
+
+/** A web search or page the model reads itself, as the endpoint reports it (cli-bridge). */
+export interface WebEvent {
+  readonly id: string
+  readonly kind: 'search' | 'page'
+  /** The search's words or the page's address; empty once it is over. */
+  readonly what: string
+  readonly state: 'running' | 'done' | 'failed'
+}
+
+/** A planned call, in the words its tool gives it (`says`). */
+export interface PlannedCall {
+  readonly id: string
+  readonly text: string
+}
+
+/** What a watched call tells as it goes (`GenerateRequest.watch`). */
+export interface Watch {
+  /** A round's calls, before any of them runs. */
+  readonly planned?: (calls: readonly PlannedCall[]) => void
+  readonly running?: (id: string) => void
+  /** Ran; `failed` when its arguments were wrong or it threw, which goes back to the model. */
+  readonly ran?: (id: string, failed: boolean) => void
+  /** The model is asked again, having seen what its calls came back with. */
+  readonly again?: () => void
+  /** The model's latest thought, as it writes it. */
+  readonly thought?: (text: string) => void
+  readonly web?: (event: WebEvent) => void
 }
 
 /** Something the model may call: its arguments are checked against `parameters` before `run`. */
@@ -127,6 +165,8 @@ export interface LlmTool {
    * it throws, the error goes back like any tool's, for the model to mend.
    */
   readonly ends?: boolean
+  /** A call to it in a few plain words, for someone watching ("Look up “Aimer” on 网易云"). */
+  readonly says?: (args: never) => string
 }
 
 /** A tool, with its arguments' type read off its schema. */
@@ -136,6 +176,7 @@ export function tool<A>(entry: {
   parameters: z.ZodType<A>
   run: (args: A) => unknown
   ends?: boolean
+  says?: (args: A) => string
 }): LlmTool {
   return entry
 }
@@ -238,6 +279,154 @@ const ChatReplySchema = z.object({
   warnings: z.array(z.string()).optional(),
 })
 
+/** One chunk of a streamed reply, as much of it as is read here. */
+const StreamChunkSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        delta: z
+          .object({
+            content: z.string().nullish(),
+            reasoning_content: z.string().nullish(),
+            tool_calls: z
+              .array(
+                z.object({
+                  index: z.number(),
+                  id: z.string().nullish(),
+                  function: z
+                    .object({ name: z.string().nullish(), arguments: z.string().nullish() })
+                    .nullish(),
+                }),
+              )
+              .nullish(),
+            /** cli-bridge's: a web search or page Claude Code reads itself. */
+            web_tool: z.unknown().optional(),
+          })
+          .nullish(),
+        finish_reason: z.string().nullish(),
+      }),
+    )
+    .nullish(),
+  usage: UsageSchema,
+  paused_run: z.string().optional(),
+  /** A failure after the reply had begun, said in a chunk of its own. */
+  error: z.object({ message: z.string().optional() }).nullish(),
+})
+
+const WebToolSchema = z.object({
+  id: z.string(),
+  name: z.enum(['web_search', 'web_fetch']),
+  input: z.object({ query: z.string().optional(), url: z.string().optional() }).nullish(),
+  status: z.enum(['running', 'done', 'failed']),
+})
+
+/** The paragraph of thinking being written now: what it found and will do next. */
+function lastThought(reasoning: string): string {
+  return (
+    reasoning
+      .trim()
+      .split(/\n\s*\n/)
+      .at(-1)
+      ?.trim() ?? ''
+  )
+}
+
+/**
+ * A streamed reply read to its end and put back together as the one-piece
+ * reply it stands for, telling `watch` its thinking and web reads on the way.
+ */
+async function streamed(response: Response, watch: Watch, task: string): Promise<unknown> {
+  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader()
+  if (!reader) throw new LlmError('invalid', `The model's reply to ${task} was empty`)
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let content = ''
+  let reasoning = ''
+  const calls: { id: string; name: string; arguments: string }[] = []
+  let finish: string | null = null
+  let usage: unknown = null
+  let paused: string | undefined
+  const take = (data: string): void => {
+    if (data === '[DONE]' || data === '') return
+    let raw: unknown
+    try {
+      raw = JSON.parse(data)
+    } catch {
+      return
+    }
+    const chunk = StreamChunkSchema.safeParse(raw)
+    if (!chunk.success) return
+    if (chunk.data.error) {
+      throw new LlmError(
+        'unreachable',
+        `The model stopped partway: ${chunk.data.error.message ?? 'no reason given'}`,
+      )
+    }
+    if (chunk.data.usage) usage = chunk.data.usage
+    if (chunk.data.paused_run) paused = chunk.data.paused_run
+    for (const choice of chunk.data.choices ?? []) {
+      if (choice.finish_reason) finish = choice.finish_reason
+      const delta = choice.delta
+      if (!delta) continue
+      if (delta.content) content += delta.content
+      if (delta.reasoning_content) {
+        reasoning += delta.reasoning_content
+        const thought = lastThought(reasoning)
+        if (thought) watch.thought?.(thought)
+      }
+      for (const part of delta.tool_calls ?? []) {
+        const call = (calls[part.index] ??= { id: '', name: '', arguments: '' })
+        if (part.id) call.id = part.id
+        if (part.function?.name) call.name += part.function.name
+        if (part.function?.arguments) call.arguments += part.function.arguments
+      }
+      const web = WebToolSchema.safeParse(delta.web_tool)
+      if (web.success) {
+        watch.web?.({
+          id: web.data.id,
+          kind: web.data.name === 'web_search' ? 'search' : 'page',
+          what: web.data.input?.query ?? web.data.input?.url ?? '',
+          state: web.data.status,
+        })
+      }
+    }
+  }
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true }).replace(/\r/g, '')
+    for (let at = buffer.indexOf('\n\n'); at >= 0; at = buffer.indexOf('\n\n')) {
+      const event = buffer.slice(0, at)
+      buffer = buffer.slice(at + 2)
+      for (const line of event.split('\n')) {
+        if (line.startsWith('data:')) take(line.slice(5).trim())
+      }
+    }
+  }
+  const listed = calls.filter(Boolean)
+  return {
+    usage,
+    ...(paused ? { paused_run: paused } : {}),
+    choices: [
+      {
+        message: {
+          content: content || null,
+          ...(listed.length > 0
+            ? {
+                tool_calls: listed.map(call => ({
+                  id: call.id,
+                  type: 'function' as const,
+                  function: { name: call.name, arguments: call.arguments },
+                })),
+              }
+            : {}),
+        },
+        finish_reason: finish,
+      },
+    ],
+  }
+}
+
 /**
  * One call run: its arguments checked, its answer as JSON, a failure said as
  * an error for the model to read. Only a stop is thrown: nobody is waiting.
@@ -275,6 +464,18 @@ async function runCall(
   }
 }
 
+/** A call in its tool's words, or its tool's name when it has none or its arguments are wrong. */
+function wordingOf(tools: readonly LlmTool[], call: ToolCall): string {
+  const found = tools.find(each => each.name === call.function.name)
+  if (!found?.says) return call.function.name
+  try {
+    const parsed = found.parameters.safeParse(JSON.parse(call.function.arguments || '{}'))
+    return parsed.success ? found.says(parsed.data as never) : call.function.name
+  } catch {
+    return call.function.name
+  }
+}
+
 /**
  * One gate per endpoint for the whole process: on a server working for
  * several libraries each has its own `Llm`, and the endpoint's limit is one.
@@ -305,6 +506,8 @@ interface Sending {
   readonly offer: { tools: readonly LlmTool[]; callable: boolean; webSearch: boolean }
   readonly effort: Effort | undefined
   readonly stop: AbortSignal | undefined
+  /** Someone watching: the reply streams, and what it says on the way is told. */
+  readonly watch: Watch | undefined
 }
 
 /** A reply: its text, its tool calls, and the tokens it cost. */
@@ -393,6 +596,7 @@ export function openAiCompatible(
     offer,
     effort,
     stop,
+    watch,
   }: Sending): Promise<Replied> {
     let response: Response
     try {
@@ -435,6 +639,7 @@ export function openAiCompatible(
               }
             : {}),
           ...(offer.webSearch ? { web_search_options: {} } : {}),
+          ...(watch ? { stream: true, stream_options: { include_usage: true } } : {}),
         }),
         signal: stop
           ? AbortSignal.any([AbortSignal.timeout(timeoutMs), stop])
@@ -456,7 +661,13 @@ export function openAiCompatible(
       }
       throw new LlmError('unreachable', `The model answered ${response.status}: ${detail}`)
     }
-    const body: unknown = await response.json().catch(() => null)
+    // An endpoint that cannot stream answers in one piece, which is read as one.
+    const streaming = watch && response.headers.get('content-type')?.includes('text/event-stream')
+    const body: unknown = streaming
+      ? await streamed(response, watch, task)
+      : await response.json().catch(() => null)
+    const warned = streaming ? response.headers.get('warning') : null
+    if (warned) logger.warn('model endpoint ignored a setting', { task, warnings: [warned] })
     // Stopped while the reply was still arriving is a stop, not a reply that made no sense.
     if (stop?.aborted) throw stopped(task)
     const reply = ChatReplySchema.safeParse(body)
@@ -553,6 +764,8 @@ export function openAiCompatible(
               release(open)
               open = null
             }
+            // Its calls' results are back: the model looks again.
+            if (messages.at(-1)?.role === 'tool') request.watch?.again?.()
             const reply = await ask({
               task: request.task,
               model,
@@ -562,6 +775,7 @@ export function openAiCompatible(
               offer: { tools, callable, webSearch: request.webSearch === true },
               effort,
               stop: request.signal,
+              watch: request.watch,
             })
             open = reply.paused
             tokens.in += reply.tokens.in
@@ -595,9 +809,14 @@ export function openAiCompatible(
               content: reply.content || null,
               tool_calls: reply.calls,
             })
+            request.watch?.planned?.(
+              reply.calls.map(call => ({ id: call.id, text: wordingOf(tools, call) })),
+            )
             // In the order written: a later call may use what an earlier one made.
             for (const call of reply.calls) {
+              request.watch?.running?.(call.id)
               const ran = await runCall(tools, call, request.signal)
+              request.watch?.ran?.(call.id, ran.failed)
               toolNames.push(call.function.name)
               if (ran.failed) failed++
               messages.push({ role: 'tool', tool_call_id: call.id, content: ran.content })

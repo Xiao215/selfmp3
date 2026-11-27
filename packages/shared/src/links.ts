@@ -146,6 +146,13 @@ export function youtubeWatchUrl(videoId: string): string {
   return `https://www.youtube.com/watch?v=${videoId}`
 }
 
+/**
+ * Why a live stream, or one not started yet, is not imported: until it ends
+ * there is no file, only a broadcast that a download would record for as long
+ * as it is allowed to run. Said the same by the server and a device.
+ */
+export const LIVE_STREAM_REFUSAL = "that's a live stream — it can be imported once it has ended"
+
 /** A YouTube channel, by its `@handle` or its `UC…` id. */
 export type YouTubeChannel = { readonly handle: string } | { readonly channelId: string }
 

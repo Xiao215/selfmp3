@@ -65,7 +65,9 @@ import {
   guestWords,
   isSearchSection,
   matchCount,
+  namesSomething,
   placesOf,
+  RECENT_ASKS,
   searchLibrary,
   SECTION_TITLES,
   sectionCounts,
@@ -73,6 +75,8 @@ import {
   type SearchSection,
 } from './search.model'
 import { useSongsById } from '../../ui/songsById'
+import { AskedLine } from '../smart/AskedLine'
+import { useAskedThreads } from '../smart/askThread.store'
 import { showToast } from '../../ui/toast'
 import { useFadeMotion } from '../../ui/rowMotion'
 import { playableLink } from '../room/linkSong'
@@ -93,8 +97,8 @@ import { motionMs, useMotionReduced } from '../../ui/motion'
 import { EASE_IN_POINTS, MOVE_MS } from '../../ui/motion.model'
 import {
   returnToDoor,
-  SEARCH_HINT,
   SEARCH_KEYBOARD,
+  searchHints,
   settleDoor,
   takeDoorArrival,
 } from './searchDoor'
@@ -212,18 +216,20 @@ export function SearchScreen(): ReactNode {
   const search = useLibrarySearch(query, {
     search: useCallback((text: string) => searchLibrary(text, library), [library]),
     matches: matchCount,
+    names: namesSomething,
   })
   const { shown, found, lyricHits, lyricsAway } = search
   const typed = shown.trim() !== ''
 
   const empty = useMemo(() => beforeTyping(library, currentId), [library, currentId])
   const counts = sectionCounts(found, lyricHits.length)
-  const matched = matchCount(found, lyricHits.length)
   const words = shown.trim()
   const smartOn = useSmartOn()
   // A guest in a room (`opensSignedOut`): no Ask, which would open the sign-in page.
   const guest = useConnection().status === 'missing'
   const offerAsk = smartOn && !guest && section === null && askable(words)
+  // Ask leads when nothing matches, or the words read as a request (D1): Enter asks then.
+  const askFirst = offerAsk && search.asks(found, words)
   const linksOn = adding !== null && youMay(adding, 'addLink')
   const forGuest = guest ? guestWords(linksOn) : null
   // A YouTube or 网易云 link typed while adding: looked up, not searched for.
@@ -353,8 +359,9 @@ export function SearchScreen(): ReactNode {
                       if (opened !== null) router.setParams({ section: undefined })
                     }
                   }}
-                  // Enter asks only when nothing matches (I1); with matches it puts
-                  // the keyboard away and the results stay where they are.
+                  // Enter asks when nothing matches (I1) or the words read as a
+                  // request (D1); otherwise it puts the keyboard away and the
+                  // results stay where they are.
                   onSubmitEditing={() => {
                     if (!guest && search.enterAsks()) ask(query.trim())
                     else field.current?.blur()
@@ -364,8 +371,9 @@ export function SearchScreen(): ReactNode {
                       ? forGuest.placeholder
                       : adding
                         ? 'Songs, a link, or ask for some'
-                        : SEARCH_HINT
+                        : searchHints(smartOn).search
                   }
+                  asks={smartOn && !guest}
                   // ↓ goes from the field down into the results, as the
                   // palette's does: Tab past Cancel was the only way in.
                   onKeyPress={event => {
@@ -455,7 +463,7 @@ export function SearchScreen(): ReactNode {
                         nativeID={RESULTS_ID}
                         contentContainerStyle={[styles.results, bar.listPadding]}
                       >
-                        {!link && offerAsk && matched === 0 ? (
+                        {!link && askFirst ? (
                           <AskCard words={words} first onAsk={() => ask(words)} />
                         ) : null}
                         {adding && link ? <LinkPick state={adding} url={link} /> : null}
@@ -479,7 +487,7 @@ export function SearchScreen(): ReactNode {
                             adds={adding ? adds : null}
                           />
                         )}
-                        {!link && offerAsk && matched > 0 ? (
+                        {!link && offerAsk && !askFirst ? (
                           <AskCard words={words} first={false} onAsk={() => ask(words)} />
                         ) : null}
                         {/* Nothing to say while Ask is offered: it is what to do next (D1). */}
@@ -591,7 +599,10 @@ export function BeforeTypingCopy(): ReactNode {
   )
 }
 
-/** Before anything is typed: your tags and what you played last. No history is kept. */
+/**
+ * Before anything is typed: the conversations with Ask this device kept (E1),
+ * your tags, and what you played last. Words typed here are never kept.
+ */
 function BeforeTyping({
   tags,
   recent,
@@ -605,8 +616,29 @@ function BeforeTyping({
   listPadding: ViewStyle | undefined
 }): ReactNode {
   const openTag = useOpenTag()
+  const router = useRouter()
+  const smartOn = useSmartOn()
+  const kept = useAskedThreads()
+  const asks = smartOn ? kept.slice(0, RECENT_ASKS) : []
+  // Read once: "Asked yesterday" need not turn over while the page is open.
+  const [now] = useState(() => new Date())
   return (
     <ScrollView contentContainerStyle={[styles.results, listPadding]}>
+      {asks.length > 0 ? (
+        <View style={styles.section}>
+          <SectionHead title="You asked" style={styles.sectionHead} />
+          {asks.map((thread, index) => (
+            <AskedLine
+              key={thread.thread}
+              thread={thread}
+              now={now}
+              onPress={() => router.push({ pathname: '/ask', params: { thread: thread.thread } })}
+              testID={`search-asked-${index}`}
+              style={styles.place}
+            />
+          ))}
+        </View>
+      ) : null}
       {tags.length > 0 ? (
         <View style={styles.section}>
           <SectionHead title="Your tags" style={styles.sectionHead} />

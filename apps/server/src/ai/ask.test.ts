@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AskReplySchema, type AskObject, type AskTurn, type Stats } from '@selfmp3/shared'
 import { ask, followed, withNotes } from './ask.js'
 import { matchPlaylist } from './askLibrary.js'
+import { AskProgress, NO_STEPS } from './progress.js'
 import { songsMatching } from './halfRemembered.js'
 import { SONGS, TAGS, endpointLlm } from './fixtures/library.js'
 
@@ -907,9 +908,8 @@ describe('ask, every kind of answer', () => {
     }
     const steps: string[] = []
     const reply = await ask(d, 'when is the next yoasobi concert', undefined, {
+      ...NO_STEPS,
       begin: doing => steps.push(doing),
-      update: () => undefined,
-      done: () => undefined,
     })
     // The agent's own call searches nothing: the web is the tool's.
     expect(d.llm.sent['ask-agent']![0]).not.toHaveProperty('web_search_options')
@@ -919,6 +919,32 @@ describe('ask, every kind of answer', () => {
     expect(toolResults(d.llm, 1)[0]).toContain('Tokyo Dome')
     // 14, a number only the web said, stands.
     expect(reply.say).toBe('Their next concert is on 14 March, says their site.')
+  })
+
+  it('lists each round’s calls in plain words as the model plans them', async () => {
+    const d = {
+      ...deps({
+        'ask-agent': [
+          calls(['search_web', { question: 'YOASOBI next concert' }]),
+          calls(respond({ cards: [{ kind: 'words', text: 'From the web: 14 March.' }] })),
+        ],
+        'ask-web': [{ answer: '14 March.', sources: [] }],
+      }),
+      web: () => true,
+    }
+    const progress = new AskProgress()
+    await progress.outlast('t', undefined, steps =>
+      ask(d, 'when is the next yoasobi concert', undefined, steps),
+    )
+    expect(progress.seen('t').steps.map(step => [step.text, step.done])).toEqual([
+      ['Read what you asked', true],
+      ['Search the web: YOASOBI next concert', true],
+      ['Looked again', true],
+      ['Write the answer', true],
+    ])
+    // Watched, the agent's call and the search under it stream.
+    expect(d.llm.sent['ask-agent']![0]).toHaveProperty('stream', true)
+    expect(d.llm.sent['ask-web']![0]).toHaveProperty('stream', true)
   })
 
   it('offers no web search where it may not search', async () => {

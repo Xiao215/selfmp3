@@ -63,7 +63,11 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://music.youtube.com/*"],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://music.youtube.com/*"
+      ],
       "js": ["page-world.js"],
       "run_at": "document_idle",
       "world": "MAIN"

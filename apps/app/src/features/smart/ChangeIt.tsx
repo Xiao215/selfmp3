@@ -89,9 +89,9 @@ export function ChangeIt({ answerId }: { answerId: string }): ReactNode {
     },
   })
   const working = change.isPending
-  const live = useAskProgress(ticket, working)
+  const live = useAskProgress(ticket, working)?.steps
   // The stage running now, or the last one done while the next is on its way.
-  const running = live ? [...live].reverse().find(step => !step.done) : undefined
+  const running = live ? [...live].reverse().find(step => !step.done && !step.waiting) : undefined
   const doing =
     running?.text ?? (live && live.length > 0 ? 'Getting it ready' : 'Reading what to change')
 

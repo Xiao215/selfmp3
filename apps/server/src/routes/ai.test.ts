@@ -173,6 +173,7 @@ describe('smart features turned off in Settings', () => {
     const response = await call('GET', '/api/ai/ask/progress?ticket=never-asked-1')
     expect(await response.json()).toEqual({
       steps: [],
+      thought: null,
       known: false,
       done: false,
       answer: null,

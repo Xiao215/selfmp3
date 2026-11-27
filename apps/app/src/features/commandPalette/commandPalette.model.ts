@@ -1,6 +1,7 @@
 import { plural, fuzzyRank, type Library, type Artist } from '@selfmp3/shared'
 import { isUntagged } from '../tag/tag.model'
-import { recentItems, searchLibrary, type RecentItem } from '../search/search.model'
+import { namesSomething, recentItems, searchLibrary, type RecentItem } from '../search/search.model'
+import type { AskedThread } from '../smart/askThread.store'
 
 /**
  * The command palette's rules, with nothing drawn: which commands there are, what a
@@ -128,6 +129,8 @@ export function untaggedCount(songs: Songs): number {
 interface PaletteContext {
   readonly pathname?: string | null
   readonly currentSongId?: number | null
+  /** Conversations kept on this device, newest first: Recent lists them among what was played (E1). */
+  readonly asks?: readonly AskedThread[]
 }
 
 /**
@@ -150,7 +153,7 @@ export function paletteResults(
   if (!trimmed) {
     return {
       words: '',
-      recent: recentItems(library, context.currentSongId ?? null),
+      recent: recentItems(library, context.currentSongId ?? null, undefined, context.asks),
       commands: paletteCommands(songs.length, fromCloud, untaggedCount(songs), context.pathname),
       artists: [],
       songs: [],
@@ -200,6 +203,18 @@ export function paletteMatches(found: PaletteResults, lyricHits: number): number
     Math.min(lyricHits, PALETTE_LYRICS) +
     found.playlists.length +
     found.commands.length
+  )
+}
+
+/**
+ * Whether what was typed names something the palette found (D1): part of a
+ * song's, a place's or a playlist's name, or of a command found ("shuffle
+ * every" is Shuffle everything, not a request for Ask).
+ */
+export function paletteNames(found: PaletteResults): boolean {
+  return (
+    namesSomething(found) ||
+    found.commands.some(command => command.label.toLowerCase().includes(found.words))
   )
 }
 

@@ -85,8 +85,9 @@ await build({
 })
 
 /*
- * And the one script in YouTube Music's own world, which writes each Up next
- * row's video where the content script can read it (src/content/videoIds.ts).
+ * And the one script in the YouTube sites' own world, which writes what only
+ * that world can read where the content script can: whether the video is live
+ * (src/content/live.ts) and each Up next row's video (src/content/videoIds.ts).
  * Classic for the same reason, and smaller still: it imports nothing.
  */
 await build({

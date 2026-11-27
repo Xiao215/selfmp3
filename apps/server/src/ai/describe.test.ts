@@ -337,9 +337,11 @@ group('describe', () => {
     const parts = { ...nothing, anyTags: ['jpop'] }
     await progress.outlast('ticket-123456', undefined, async steps => {
       await narrowAndPick(deps(scriptedLlm({})), 'jpop', parts, [], [], steps)
-      return { say: null, cards: [] }
+      return { say: null, cards: [], from: [] }
     })
-    expect(progress.seen('ticket-123456').steps).toEqual([{ text: '3 songs fit', done: true }])
+    expect(progress.seen('ticket-123456').steps).toEqual([
+      { text: '3 songs fit', done: true, waiting: false, parts: [] },
+    ])
     expect(progress.seen('someone-else').steps).toEqual([])
   })
 

@@ -198,6 +198,7 @@ function respondTool(context: Responding, answered: Answered): LlmTool {
     parameters: RespondArgs,
     ends: true,
     run: args => answer(context, args, answered),
+    says: () => 'Write the answer',
   })
 }
 
@@ -327,6 +328,18 @@ export async function ask(
     maxRounds: ROUNDS,
     budgetMs: BUDGET_MS,
     timeoutMs: ROUND_MS,
+    // Someone waits on it: its plan, its calls and its thinking go to their list as they come.
+    ...(steps === NO_STEPS
+      ? {}
+      : {
+          watch: {
+            ...steps,
+            planned: calls => {
+              reading()
+              steps.planned(calls)
+            },
+          },
+        }),
   })
   reading()
   // Answered in words once the tools were gone: taken as well as it can be.

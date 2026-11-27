@@ -22,7 +22,7 @@ import { foundSource } from '../lists/lists.model'
 import { cardHeading } from './smart.model'
 import { GetMusicAnswer } from './GetMusicAnswer'
 import { LibraryAnswer } from './LibraryAnswer'
-import { PlaybackAnswer } from './PlaybackAnswer'
+import { PlaybackAnswer, PlaybackSaid } from './PlaybackAnswer'
 import { PlaylistSongsAnswer } from './PlaylistSongsAnswer'
 import { DeleteSongsAnswer } from './DeleteSongsAnswer'
 import { PlaylistsAnswer } from './PlaylistsAnswer'
@@ -80,6 +80,7 @@ export function AnswerBody({
   openList = null,
   changedFrom = null,
   outdated,
+  broughtBack = null,
 }: {
   reply: AskReply
   text: string
@@ -100,6 +101,12 @@ export function AnswerBody({
   changedFrom?: ChangedFrom | null
   /** Its proposals a later one of the same kind took the place of, by place (`outdatedCards`). */
   outdated?: ReadonlySet<number>
+  /**
+   * A reply brought back from this device's memory (a conversation reopened
+   * from Recent, E1), with what each playback card came to then: nothing in
+   * it acts as it arrives, since it was done when it was asked.
+   */
+  broughtBack?: Readonly<Record<number, string>> | null
 }): ReactNode {
   const several = reply.cards.length > 1
   const takesKeys = reply.cards.findIndex(
@@ -147,6 +154,7 @@ export function AnswerBody({
                 onKeys={index === takesKeys ? onKeys : undefined}
                 onAsk={onAsk}
                 onCarriedOut={onCarriedOut && (said => onCarriedOut(index, said))}
+                saidThen={broughtBack ? (broughtBack[index] ?? null) : undefined}
                 onOpenList={onOpenList}
                 openList={openList}
                 changedFrom={changedFrom}
@@ -220,6 +228,7 @@ function AnswerCard({
   onOpenList,
   openList,
   changedFrom,
+  saidThen,
 }: {
   answer: Answer
   text: string
@@ -232,6 +241,8 @@ function AnswerCard({
   onOpenList?: (keptId: string) => void
   openList: string | null
   changedFrom: ChangedFrom | null
+  /** A playback card brought back: what it came to then, not done again (`broughtBack`). */
+  saidThen?: string | null
 }): ReactNode {
   const router = useRouter()
   switch (answer.kind) {
@@ -300,7 +311,11 @@ function AnswerCard({
     case 'remember':
       return <RememberAnswer note={answer.note} onDone={onDone} />
     case 'playback':
-      return <PlaybackAnswer answer={answer} onCarriedOut={onCarriedOut} />
+      return saidThen !== undefined ? (
+        <PlaybackSaid said={saidThen} />
+      ) : (
+        <PlaybackAnswer answer={answer} onCarriedOut={onCarriedOut} />
+      )
     case 'getMusic':
       return <GetMusicAnswer answer={answer} onDone={onDone} />
     case 'playlists':

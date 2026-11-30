@@ -10,9 +10,10 @@ import type { MapPlace } from '@selfmp3/shared'
  * how they sound become a graph of weighted links, and a layout is pulled
  * along the links and pushed apart from random other songs until the
  * neighbourhoods hold. It keeps clusters and how they sit to each other,
- * which t-SNE does not, and it costs one pass over every pair of songs
- * (about a second for 1,500 songs on an M1) and a few hundred thousand small
- * steps, where t-SNE costs every pair on every step.
+ * which t-SNE does not, and it costs one pass over every pair of songs and a
+ * few hundred thousand small steps, where t-SNE costs every pair on every
+ * step. For 1,500 songs a map from nothing takes about 3.5 s on an M1 Pro and
+ * 16 s on a Raspberry Pi 4, so it gives the thread back every SLICE_MS.
  *
  * The same songs always give the same map: songs are taken in key order and
  * the random draws come from a fixed seed. A map made again after a few songs
@@ -42,15 +43,38 @@ const SPAN = 10
 /** The middle of the map fills this much of the square; a far outlier is held at the edge. */
 const MARGIN = 0.03
 const KEEP_QUANTILE = 0.005
+/**
+ * The longest the fold holds the thread before it waits on `pause`. Counted
+ * in time, not rows or steps: a row of the pair pass grows with the library,
+ * so "every 8 rows" held a Pi for 0.9 s at 6,000 songs.
+ */
+const SLICE_MS = 10
 
 interface ProjectOptions {
   /** Where each song sat on the last map (0–1); the new map starts there. */
   readonly previous?: ReadonlyMap<string, MapPlace>
   /**
-   * Waited on between steps so a fold never holds the server for long:
+   * Waited on whenever the fold has held the thread for SLICE_MS:
    * `setImmediate` on the server, nothing in a test.
    */
   readonly pause?: () => Promise<void>
+}
+
+/** The loops ask `due()` between small pieces of work and `pause()` when it says so. */
+interface Slices {
+  readonly due: () => boolean
+  readonly pause: () => Promise<void>
+}
+
+function slices(pause: () => Promise<void>): Slices {
+  let since = performance.now()
+  return {
+    due: () => performance.now() - since >= SLICE_MS,
+    pause: async () => {
+      await pause()
+      since = performance.now()
+    },
+  }
 }
 
 /**
@@ -66,14 +90,14 @@ export async function projectSounds(
   const out = new Map<string, MapPlace>()
   if (n === 0) return out
   if (n === 1) return out.set(keys[0]!, { x: 0.5, y: 0.5 })
-  const pause = options.pause ?? (async () => {})
+  const slice = slices(options.pause ?? (async () => {}))
   const dims = songs.get(keys[0]!)!.length
   const data = new Float32Array(n * dims)
   keys.forEach((key, index) => data.set(songs.get(key)!, index * dims))
 
   const k = Math.min(NEIGHBOURS, n - 1)
-  const near = await nearest(data, n, dims, k, pause)
-  const links = linkWeights(near, n, k)
+  const near = await nearest(data, n, dims, k, slice)
+  const links = await linkWeights(near, n, k, slice)
 
   // Most songs already placed: start where they were and settle gently. Many
   // heard since: a map from nothing, which is then turned to lie as the last.
@@ -82,14 +106,14 @@ export async function projectSounds(
   const fromBefore = previous !== undefined && before >= Math.max(3, n * FROM_BEFORE_SHARE)
   const layout = fromBefore
     ? startFrom(previous, keys, near, k)
-    : await principalStart(data, n, dims, pause)
+    : await principalStart(data, n, dims, slice)
   await settle(
     layout,
     links,
     n,
     fromBefore ? STEPS_FROM_BEFORE : STEPS,
     fromBefore ? PULL_FROM_BEFORE : PULL,
-    pause,
+    slice,
   )
   if (previous !== undefined && before >= 3) alignTo(layout, keys, previous)
   const places = fit(layout, n)
@@ -103,7 +127,7 @@ async function nearest(
   n: number,
   dims: number,
   k: number,
-  pause: () => Promise<void>,
+  slice: Slices,
 ): Promise<{ index: Int32Array; distance: Float64Array }> {
   const index = new Int32Array(n * k).fill(-1)
   const closeness = new Float64Array(n * k).fill(-Infinity)
@@ -127,8 +151,8 @@ async function nearest(
       for (let d = 0; d < dims; d++) sum += data[a + d]! * data[b + d]!
       keep(i, j, sum)
       keep(j, i, sum)
+      if ((j & 63) === 0 && slice.due()) await slice.pause()
     }
-    if (i % 8 === 7) await pause()
   }
   // Unit vectors: the straight-line distance is √(2 − 2·cosine).
   const distance = new Float64Array(n * k)
@@ -149,11 +173,12 @@ interface Links {
  * region's songs reach as far as a dense one's. A link either side makes is
  * kept (a + b − ab), in both directions.
  */
-function linkWeights(
+async function linkWeights(
   near: { index: Int32Array; distance: Float64Array },
   n: number,
   k: number,
-): Links {
+  slice: Slices,
+): Promise<Links> {
   const target = Math.log2(k)
   const weights = new Map<number, number>()
   let meanDistance = 0
@@ -195,12 +220,16 @@ function linkWeights(
       const other = weights.get(pair)
       weights.set(pair, other === undefined ? weight : other + weight - other * weight)
     }
+    if ((i & 63) === 63 && slice.due()) await slice.pause()
   }
-  const pairs = [...weights.entries()].sort((a, b) => a[0] - b[0])
+  // A typed array sorts numbers natively, several times quicker than entries with a comparer.
+  const pairs = Float64Array.from(weights.keys()).sort()
   const from = new Int32Array(pairs.length * 2)
   const to = new Int32Array(pairs.length * 2)
   const weight = new Float64Array(pairs.length * 2)
-  pairs.forEach(([pair, value], at) => {
+  for (let at = 0; at < pairs.length; at++) {
+    const pair = pairs[at]!
+    const value = weights.get(pair)!
     const i = Math.floor(pair / n)
     const j = pair % n
     from[at * 2] = i
@@ -209,7 +238,8 @@ function linkWeights(
     to[at * 2 + 1] = i
     weight[at * 2] = value
     weight[at * 2 + 1] = value
-  })
+    if ((at & 1023) === 1023 && slice.due()) await slice.pause()
+  }
   return { from, to, weight }
 }
 
@@ -222,10 +252,13 @@ async function principalStart(
   data: Float32Array,
   n: number,
   dims: number,
-  pause: () => Promise<void>,
+  slice: Slices,
 ): Promise<Float64Array> {
   const mean = new Float64Array(dims)
-  for (let i = 0; i < n; i++) for (let d = 0; d < dims; d++) mean[d]! += data[i * dims + d]! / n
+  for (let i = 0; i < n; i++) {
+    for (let d = 0; d < dims; d++) mean[d]! += data[i * dims + d]! / n
+    if ((i & 63) === 63 && slice.due()) await slice.pause()
+  }
   const components: Float64Array[] = []
   const layout = new Float64Array(n * 2)
   for (let c = 0; c < 2; c++) {
@@ -237,11 +270,13 @@ async function principalStart(
         let sum = 0
         for (let d = 0; d < dims; d++) sum += (data[i * dims + d]! - mean[d]!) * v[d]!
         scores[i] = sum
+        if ((i & 63) === 63 && slice.due()) await slice.pause()
       }
       const next = new Float64Array(dims)
       for (let i = 0; i < n; i++) {
         const score = scores[i]!
         for (let d = 0; d < dims; d++) next[d]! += (data[i * dims + d]! - mean[d]!) * score
+        if ((i & 63) === 63 && slice.due()) await slice.pause()
       }
       for (const done of components) {
         let along = 0
@@ -254,13 +289,13 @@ async function principalStart(
       if (length === 0) break
       for (let d = 0; d < dims; d++) next[d]! /= length
       v = next
-      await pause()
     }
     components.push(v)
     for (let i = 0; i < n; i++) {
       let sum = 0
       for (let d = 0; d < dims; d++) sum += (data[i * dims + d]! - mean[d]!) * v[d]!
       layout[i * 2 + c] = sum
+      if ((i & 63) === 63 && slice.due()) await slice.pause()
     }
   }
   let largest = 0
@@ -327,7 +362,7 @@ async function settle(
   n: number,
   steps: number,
   pull: number,
-  pause: () => Promise<void>,
+  slice: Slices,
 ): Promise<void> {
   const count = links.weight.length
   if (count === 0) return
@@ -344,6 +379,7 @@ async function settle(
     next[at] = every[at]!
     pushEvery[at] = every[at]! / PUSHES
     nextPush[at] = pushEvery[at]!
+    if ((at & 1023) === 1023 && slice.due()) await slice.pause()
   }
   const random = seeded(SEED)
   const a = CURVE_A
@@ -352,6 +388,7 @@ async function settle(
   for (let step = 0; step < steps; step++) {
     const rate = pull * (1 - step / steps)
     for (let at = 0; at < count; at++) {
+      if ((at & 1023) === 1023 && slice.due()) await slice.pause()
       if (every[at]! < 0 || next[at]! > step) continue
       const i = links.from[at]!
       const j = links.to[at]!
@@ -381,7 +418,6 @@ async function settle(
       }
       nextPush[at]! += pushes * pushEvery[at]!
     }
-    if (step % 8 === 7) await pause()
   }
 }
 

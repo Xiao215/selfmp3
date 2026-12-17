@@ -12,7 +12,7 @@ bar).
 
 **Where:** the phone, the computer, the web and the desktop app, at `/sound-map`. Ways in:
 
-- a **card on Home** under Your tags, a small still sky of the library and nothing over it:
+- a **card on Home** at the foot of the page, a small still sky of the library and nothing over it:
   no words and no mark for the song playing, since the card is the map's shape, not where you
   are in it (Xiao, 2026-10-26) (`MapCard.tsx`), shown once there are songs on the map;
 - a **sidebar row** on a computer, under Library;

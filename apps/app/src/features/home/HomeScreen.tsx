@@ -264,8 +264,6 @@ function HomePage({
                       beside={beside}
                     />
                   )}
-                  {/* Under the tags: the same songs, drawn by how they sound (A1). */}
-                  <MapCard />
                 </>
               )}
             </View>
@@ -285,6 +283,8 @@ function HomePage({
           <ShareAsks />
           <FromFriends wide={wide} />
           <RecentlyPlayed wide={wide} />
+          {/* At the foot of Home: the library drawn by how it sounds. */}
+          {empty ? null : <MapCard />}
         </ScrollView>
       </Reanimated.View>
     </SafeAreaView>

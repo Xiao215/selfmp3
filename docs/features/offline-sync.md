@@ -18,7 +18,8 @@ web included. The files:
 | The listening outbox, shared rules | `packages/shared/src/outbox.ts`, `packages/client/src/listens/outbox.ts` |
 | …kept on the device (a JSON file, IndexedDB in a browser) | `apps/app/src/offline/listenOutbox.ts` (+ `.web.ts`) |
 | Edits made offline | the outbox of this device's copy of the library, `packages/replica/src/library.ts`; a browser's held edits, kept through a reload: `apps/app/src/offline/waitingEdits.ts` (+ `.model.ts`), `editKeys` in `packages/client/src/queries/mutations.ts` |
-| Automatic downloads | `apps/app/src/offline/DownloadsProvider.tsx` |
+| Automatic downloads | `apps/app/src/offline/DownloadsProvider.tsx`, `apps/app/src/offline/useKeepAlongside.ts` |
+| Local-first lyrics and motion | `apps/app/src/offline/caches.ts`, `apps/app/src/ports/cloudPlatform.ts` (`cloud-files` in `Paths.document`), `packages/client/src/queries/queries.ts` (`useLyrics`, `useMotion`) |
 | Per-device preferences, connection type | `packages/client/src/downloads/syncPolicy.ts`, `apps/app/src/offline/connectionKind.ts` |
 | Download, prune | `packages/client/src/downloads/queue.ts`, `apps/app/src/ports/downloadStorage.ts` (+ `.web.ts`), `apps/app/src/ports/offline.web.ts` |
 | Which address a song plays and draws from | `apps/app/src/api/mediaAddress.model.ts`, `apps/app/src/ports/bucketMedia.ts` (+ `.web.ts`), `apps/app/sw/sw.ts` |
@@ -85,7 +86,10 @@ at a time.
   spending the allowance for you; a sync over 500 MB (`LARGE_SYNC_BYTES`) waits for one too,
   quietly: Library's ⋯ has **Download all**, beside its size.
 - **The whole library.** What to keep is every song the library has (`GET
-  /api/library/manifest`, worked out from this device's copy).
+  /api/library/manifest`, worked out from this device's copy). Downloaded songs — and
+  recently-played copies kept for offline playback — also keep their lyrics and motion curves
+  in the app's documents folder, and Now Playing reads those kept copies immediately rather
+  than waiting on the network first.
 - **A capped bucket waits.** While the bucket refuses reads for the day (docs/SYNC.md, "Caps"),
   no download starts; each would only be refused again.
 - **Songs removed by hand stay removed.** "Remove from this phone" remembers the song, so the

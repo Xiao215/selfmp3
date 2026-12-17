@@ -44,8 +44,10 @@ import {
 } from '../ports/recentCopies'
 import { onPlayedKeys, playedKeys } from '../ports/playedCopies'
 import { prefs as prefStore } from '../ports/prefs'
+import { api } from '../api/client'
 import { useConnection } from '../connection/ConnectionProvider'
 import { useDoormanTrouble } from '../connection/useDoormanTrouble'
+import { lyricsCache, motionCache } from './caches'
 import { useConnectionKind } from './connectionKind'
 import { downloadQueue } from './downloads'
 import { useSongsById } from '../ui/songsById'
@@ -538,7 +540,9 @@ export function DownloadsProvider({ children }: { children: ReactNode }): ReactN
   const keepPlayed = useCallback(
     (songId: number) => {
       const song = keepable(songId)
-      if (song) void keepRecentlyPlayed(song)
+      if (!song) return
+      void keepRecentlyPlayed(song)
+      void keepSidecars(song)
     },
     [keepable],
   )
@@ -548,7 +552,9 @@ export function DownloadsProvider({ children }: { children: ReactNode }): ReactN
       const song = keepable(songId)
       if (!song) return false
       await keepRecentlyPlayed(song)
-      return recentUri(song) !== null
+      const kept = recentUri(song) !== null
+      if (kept) void keepSidecars(song)
+      return kept
     },
     [keepable],
   )
@@ -722,10 +728,32 @@ export function useDownloads(): DownloadsContextValue {
   return value
 }
 
+/**
+ * Best-effort words and motion for a recently-played copy: the song's audio is
+ * kept on disk so it plays offline, and its words should be ready offline too.
+ */
+async function keepSidecars(song: Song): Promise<void> {
+  if (song.lyricsKind !== 'none' && !(await lyricsCache.has(song.id))) {
+    try {
+      lyricsCache.write(song.id, await api.lyrics(song.id))
+    } catch {
+      // No words, or the library went away: the catch-up pass asks again.
+    }
+  }
+  if (!(await motionCache.has(song.id))) {
+    try {
+      motionCache.write(song.id, await api.motion(song.id))
+    } catch {
+      // Not analysed yet, or away: likewise.
+    }
+  }
+}
+
 /** Everything about the queue but how far the song in flight has got. */
 function sameShape(a: DownloadQueueState, b: DownloadQueueState): boolean {
   return (
     a.index === b.index &&
+    a.loaded === b.loaded &&
     a.queue === b.queue &&
     a.activeSongId === b.activeSongId &&
     a.paused === b.paused &&

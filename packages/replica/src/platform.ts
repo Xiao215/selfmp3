@@ -140,6 +140,8 @@ export interface CloudPlatform {
 
 /** Text files from the bucket, kept by key. Keys are content hashes. */
 export interface TextCache {
+  /** Whether a file is already kept, without reading its contents where cheaper. */
+  has?(key: string): Promise<boolean>
   read(key: string): Promise<string | null>
   write(key: string, text: string): Promise<void>
   clear(): Promise<void>

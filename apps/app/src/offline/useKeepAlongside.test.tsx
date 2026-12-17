@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native'
-import type { Library, Playlist, Song } from '@selfmp3/shared'
+import type { Library, LyricsResponse, Motion, Playlist, Song } from '@selfmp3/shared'
+import { ApiError } from '@selfmp3/client'
 
 import { useKeepAlongside } from './useKeepAlongside'
 
@@ -13,9 +14,11 @@ import { useKeepAlongside } from './useKeepAlongside'
 const COVER = `covers/${'a'.repeat(64)}.jpg`
 const BANNER = `covers/${'b'.repeat(64)}.jpg`
 const PORTRAIT = `covers/${'c'.repeat(64)}.jpg`
+const LYRICS_KEY = `lyrics/${'d'.repeat(64)}.words`
+const MOTION_KEY = `lyrics/${'e'.repeat(64)}.json`
 
 const library: Library = {
-  songs: [{ id: 1, rev: 'r1', hasArt: true } as Song],
+  songs: [{ id: 1, rev: 'r1', hasArt: true, lyricsKind: 'none' } as Song],
   tags: [],
   playlists: [],
   artistNames: {},
@@ -26,12 +29,25 @@ const library: Library = {
 }
 
 let mockLibrary = library
+let mockLoaded = true
+let mockDownloaded = new Set<number>()
+let mockRecent = new Set<number>()
+let mockNetwork: 'wifi' | 'cellular' | 'none' | 'unknown' = 'wifi'
+let mockLyricsKey: string | null = null
+let mockMotionKey: string | null = null
+let mockHasCloudText = new Set<string>()
+let mockHasLyricsCache = new Set<number>()
+let mockHasMotionCache = new Set<number>()
 
 const mockEnsureCover = jest.fn<Promise<string | null>, [number]>()
 const mockAllPlaylistSongs = jest.fn<
   Promise<{ playlists: { playlistId: number; songIds: number[] }[] }>,
   []
 >()
+const mockLyrics = jest.fn<Promise<LyricsResponse>, [number]>()
+const mockMotion = jest.fn<Promise<Motion>, [number]>()
+const mockLyricsWrite = jest.fn<void, [number, LyricsResponse]>()
+const mockMotionWrite = jest.fn<void, [number, Motion]>()
 const mockEnsurePicture = jest.fn<Promise<string | null>, [string]>()
 const mockSweep = jest.fn<Promise<number>, [ReadonlySet<string>]>()
 const mockFill = jest.fn<Promise<ReadonlySet<string>>, [() => boolean]>()
@@ -39,22 +55,52 @@ const mockFill = jest.fn<Promise<ReadonlySet<string>>, [() => boolean]>()
 jest.mock('@selfmp3/client', () => ({
   ...jest.requireActual('@selfmp3/client'),
   useLibrary: () => ({ data: mockLibrary, isError: false, dataUpdatedAt: 1 }),
-  isDownloaded: () => false,
+  isDownloaded: (_index: unknown, id: number) => mockDownloaded.has(id),
 }))
 jest.mock('../api/client', () => ({
-  api: { allPlaylistSongs: () => mockAllPlaylistSongs() },
+  api: {
+    allPlaylistSongs: () => mockAllPlaylistSongs(),
+    lyrics: (id: number) => mockLyrics(id),
+    motion: (id: number) => mockMotion(id),
+  },
   mediaUrlFor: () => ({}),
 }))
 jest.mock('../connection/ConnectionProvider', () => ({
   useConnection: () => ({ connection: null, fromCloud: true }),
 }))
-jest.mock('./DownloadsProvider', () => ({
-  useDownloads: () => ({ state: { index: {} }, installed: true }),
+jest.mock('../ports/recentCopies', () => ({
+  recentIds: () => mockRecent,
 }))
-jest.mock('./caches', () => ({ playlistCache: { write: () => undefined } }))
+jest.mock('./DownloadsProvider', () => ({
+  useDownloads: () => ({
+    state: { index: {}, loaded: mockLoaded },
+    installed: true,
+    situation: { network: mockNetwork },
+  }),
+}))
+jest.mock('./caches', () => ({
+  playlistCache: { write: () => undefined },
+  lyricsCache: {
+    has: (id: number) => Promise.resolve(mockHasLyricsCache.has(id)),
+    write: (id: number, value: LyricsResponse) => {
+      mockHasLyricsCache.add(id)
+      mockLyricsWrite(id, value)
+    },
+  },
+  motionCache: {
+    has: (id: number) => Promise.resolve(mockHasMotionCache.has(id)),
+    write: (id: number, value: Motion) => {
+      mockHasMotionCache.add(id)
+      mockMotionWrite(id, value)
+    },
+  },
+}))
 jest.mock('../replica', () => ({
   library: {
     cloudCoverKeyNow: () => `covers/${'a'.repeat(64)}.jpg`,
+    cloudLyricsKeyNow: () => mockLyricsKey,
+    cloudMotionKeyNow: () => mockMotionKey,
+    hasCloudText: (key: string) => Promise.resolve(mockHasCloudText.has(key)),
     cloudPicturesNow: () => ({
       covers: new Set([`covers/${'a'.repeat(64)}.jpg`]),
       artists: [
@@ -82,9 +128,33 @@ describe('useKeepAlongside, for a cloud library', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     mockLibrary = library
+    mockLoaded = true
+    mockDownloaded = new Set()
+    mockRecent = new Set()
+    mockNetwork = 'wifi'
+    mockLyricsKey = null
+    mockMotionKey = null
+    mockHasCloudText = new Set()
+    mockHasLyricsCache = new Set()
+    mockHasMotionCache = new Set()
     mockAllPlaylistSongs.mockReset().mockImplementation(async () => ({
       playlists: mockLibrary.playlists.map(playlist => ({ playlistId: playlist.id, songIds: [1] })),
     }))
+    mockLyrics.mockReset().mockResolvedValue({
+      source: 'cloud',
+      kind: 'synced',
+      text: '[00:01.00]hello',
+      romanized: null,
+    })
+    mockMotion.mockReset().mockResolvedValue({
+      version: 1,
+      rate: 20,
+      duration: 1,
+      loudness: 'AA==',
+      onset: 'AA==',
+    })
+    mockLyricsWrite.mockReset()
+    mockMotionWrite.mockReset()
     mockEnsureCover.mockReset().mockResolvedValue('file:///cover.jpg')
     mockEnsurePicture.mockReset().mockResolvedValue('file:///picture.jpg')
     mockSweep.mockReset().mockResolvedValue(0)
@@ -195,5 +265,87 @@ describe('useKeepAlongside, for a cloud library', () => {
       await settle()
     }
     expect(mockEnsureCover).toHaveBeenCalledTimes(8)
+  })
+
+  it('waits until the download index has loaded so downloaded songs do not miss lyrics', async () => {
+    mockLoaded = false
+    mockLyricsKey = LYRICS_KEY
+    mockLibrary = {
+      ...library,
+      songs: [{ id: 1, rev: 'r1', hasArt: true, lyricsKind: 'synced' } as Song],
+    }
+
+    const { rerender } = await renderHook(() => useKeepAlongside())
+    await settle()
+    expect(mockLyrics).not.toHaveBeenCalled()
+
+    // Download index finishes loading with song 1 present.
+    mockDownloaded = new Set([1])
+    mockLoaded = true
+    await rerender({})
+    await settle()
+
+    expect(mockLyrics).toHaveBeenCalledWith(1)
+    expect(mockLyricsWrite).toHaveBeenCalledTimes(1)
+  })
+
+  it('refetches lyrics when the bucket key changes even if lyricsCache already holds an older copy', async () => {
+    mockDownloaded = new Set([1])
+    mockHasLyricsCache = new Set([1])
+    mockLyricsKey = LYRICS_KEY
+    mockMotionKey = MOTION_KEY
+    mockLibrary = {
+      ...library,
+      songs: [{ id: 1, rev: 'r1', hasArt: true, lyricsKind: 'synced' } as Song],
+    }
+
+    await renderHook(() => useKeepAlongside())
+    await settle()
+
+    expect(mockLyrics).toHaveBeenCalledWith(1)
+    expect(mockMotion).toHaveBeenCalledWith(1)
+  })
+
+  it('keeps lyrics for recently-played copies as well as explicit downloads', async () => {
+    mockRecent = new Set([1])
+    mockLyricsKey = LYRICS_KEY
+    mockLibrary = {
+      ...library,
+      songs: [{ id: 1, rev: 'r1', hasArt: true, lyricsKind: 'synced' } as Song],
+    }
+
+    await renderHook(() => useKeepAlongside())
+    await settle()
+
+    expect(mockLyrics).toHaveBeenCalledWith(1)
+  })
+
+  it('waits while offline and retries when an unanswered lyrics fetch fails', async () => {
+    mockDownloaded = new Set([1])
+    mockLyricsKey = LYRICS_KEY
+    mockNetwork = 'none'
+    mockLibrary = {
+      ...library,
+      songs: [{ id: 1, rev: 'r1', hasArt: true, lyricsKind: 'synced' } as Song],
+    }
+
+    const { rerender } = await renderHook(() => useKeepAlongside())
+    await settle()
+    expect(mockLyrics).not.toHaveBeenCalled()
+
+    // Back on Wi-Fi, first attempt fails with an unanswered error, second succeeds.
+    mockNetwork = 'wifi'
+    mockLyrics.mockRejectedValueOnce(new ApiError(0, 'offline', 'offline'))
+    await rerender({})
+    await settle()
+    expect(mockLyrics).toHaveBeenCalledTimes(1)
+    expect(mockLyricsWrite).not.toHaveBeenCalled()
+
+    await act(async () => {
+      jest.advanceTimersByTime(10 * 60_000)
+    })
+    await settle()
+    expect(mockLyrics).toHaveBeenCalledTimes(2)
+    expect(mockLyricsWrite).toHaveBeenCalledTimes(1)
   })
 })

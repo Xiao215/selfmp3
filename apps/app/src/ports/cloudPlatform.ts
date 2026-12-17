@@ -4,6 +4,7 @@ import { Directory, File, Paths } from 'expo-file-system'
 import * as Linking from 'expo-linking'
 import { AppState } from 'react-native'
 
+import { cloudFetch } from './cloudFetch'
 import { deviceModel } from './device'
 import { doormanUrl } from './doormanUrl'
 import { sharedServerUrl } from './sharedServerUrl'
@@ -22,7 +23,7 @@ import { signInReturnUrl } from './signInReturn'
  */
 
 const ROOT = new Directory(Paths.document, 'cloud')
-const CACHE = new Directory(Paths.cache, 'cloud-files')
+const TEXT_FILES = new Directory(Paths.document, 'cloud-files')
 
 function ensure(dir: Directory): void {
   if (!dir.exists) dir.create({ intermediates: true })
@@ -88,12 +89,24 @@ function documentStore(): DeviceStore {
   }
 }
 
-/** Lyrics, in the cache directory — the OS may reclaim it, and that is fine. */
+/**
+ * Lyrics, motion curves and the sound map, in the documents directory beside
+ * the downloaded songs and covers — not `Paths.cache`, which iOS reclaims
+ * under storage pressure, forcing a network fetch for a downloaded song's
+ * lyrics on bad signal or offline.
+ */
 const textCache: TextCache = {
+  has: key => {
+    try {
+      return Promise.resolve(fileFor(TEXT_FILES, key).exists)
+    } catch {
+      return Promise.resolve(false)
+    }
+  },
   read: key => {
     try {
-      ensure(CACHE)
-      const file = fileFor(CACHE, key)
+      ensure(TEXT_FILES)
+      const file = fileFor(TEXT_FILES, key)
       return Promise.resolve(file.exists ? file.textSync() : null)
     } catch {
       return Promise.resolve(null)
@@ -101,8 +114,8 @@ const textCache: TextCache = {
   },
   write: (key, text) => {
     try {
-      ensure(CACHE)
-      fileFor(CACHE, key).write(text)
+      ensure(TEXT_FILES)
+      fileFor(TEXT_FILES, key).write(text)
     } catch {
       // Out of room: it is a cache, and the next read fetches again.
     }
@@ -110,7 +123,7 @@ const textCache: TextCache = {
   },
   clear: () => {
     try {
-      if (CACHE.exists) CACHE.delete()
+      if (TEXT_FILES.exists) TEXT_FILES.delete()
     } catch {
       // Nothing to clear.
     }
@@ -122,7 +135,7 @@ export const cloudPlatform: CloudPlatform = {
   doormanUrl,
   sharedServerUrl,
   store: documentStore(),
-  fetch: (url, init) => fetch(url, init as RequestInit),
+  fetch: cloudFetch,
 
   // Hermes has no `crypto.getRandomValues`, and this is the attempt id: one
   // somebody could guess is a session somebody could claim.

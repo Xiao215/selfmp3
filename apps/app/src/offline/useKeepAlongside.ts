@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Library } from '@selfmp3/shared'
-import { isDownloaded, runLimited, useLibrary } from '@selfmp3/client'
+import { ApiError, isDownloaded, runLimited, useLibrary } from '@selfmp3/client'
 import { api, mediaUrlFor } from '../api/client'
 import { useConnection } from '../connection/ConnectionProvider'
+import { recentIds } from '../ports/recentCopies'
 import { library as cloudLibrary } from '../replica'
 import {
   ensureCover,
@@ -92,9 +93,16 @@ function hashOf(count: number, parts: Iterable<string>): string {
  * ticking a tag that a live playlist follows changes how many songs it has,
  * and that started the pass over every song again, after every tick.
  */
-function songsKey(library: Library, artists: readonly { banner: string }[]): string {
+function songsKey(
+  library: Library,
+  artists: readonly { banner: string }[],
+  songFiles?: (songId: number) => { lyrics: string | null; motion: string | null },
+): string {
   return hashOf(library.songs.length, [
-    ...library.songs.map(song => `${song.id}:${song.rev ?? ''}:${song.hasArt ? 1 : 0};`),
+    ...library.songs.map(song => {
+      const files = songFiles?.(song.id)
+      return `${song.id}:${song.rev ?? ''}:${song.hasArt ? 1 : 0}:${song.lyricsKind}:${files?.lyrics ?? ''}:${files?.motion ?? ''};`
+    }),
     // An artist's picture arriving changes no song: it is a pass's worth too.
     ...artists.map(artist => `a${artist.banner};`),
   ])
@@ -126,23 +134,38 @@ function slices(ms: number): () => Promise<void> {
 
 export function useKeepAlongside(): void {
   const library = useLibrary()
-  const { state, installed } = useDownloads()
+  const { state, installed, situation } = useDownloads()
   const { connection, fromCloud } = useConnection()
   // The keys of the last passes that ran to the end.
   const done = useRef<string | null>(null)
   const playlistsDone = useRef<string | null>(null)
-  // Bumped to run a pass again that could not fetch every picture.
+  // Bumped to run a pass again that could not fetch every picture or lyric.
   const [retry, setRetry] = useState(0)
 
   const data = library.data
   // A copy saved on this device is shown dated 0 while the server is asked; it says
   // nothing about whether the server answers, so the pass waits for a real answer.
   const reachable = data !== undefined && !library.isError && library.dataUpdatedAt !== 0
+  // Wait for `downloadQueue.load()` on an installed app so the first pass sees
+  // the real download index instead of skipping every song against an empty one.
+  const indexReady = !installed || state.loaded
+  // While the device explicitly says it has no network, wait to run the pass
+  // instead of burning through it and marking `done` while offline.
+  const offline = situation?.network === 'none'
   const key = useMemo(
     () =>
       data === undefined
         ? null
-        : songsKey(data, fromCloud ? (cloudLibrary.cloudPicturesNow()?.artists ?? []) : []),
+        : songsKey(
+            data,
+            fromCloud ? (cloudLibrary.cloudPicturesNow()?.artists ?? []) : [],
+            fromCloud
+              ? songId => ({
+                  lyrics: cloudLibrary.cloudLyricsKeyNow(songId) ?? null,
+                  motion: cloudLibrary.cloudMotionKeyNow(songId) ?? null,
+                })
+              : undefined,
+          ),
     [data, fromCloud],
   )
   const listsKey = useMemo(() => (data === undefined ? null : playlistsKey(data)), [data])
@@ -160,15 +183,17 @@ export function useKeepAlongside(): void {
   }, [data, state.index])
 
   useEffect(() => {
-    if (!reachable || key === null) return undefined
+    if (!reachable || !indexReady || offline || key === null) return undefined
     if (done.current === key) return undefined
     const library = latest.current.data
     if (library === undefined) return undefined
     let cancelled = false
     let again: ReturnType<typeof setTimeout> | null = null
     const isCancelled = (): boolean => cancelled
-    // Pictures this pass could not fetch.
-    let missing = 0
+    // Pictures this pass could not fetch (blocks sweeping).
+    let missingPictures = 0
+    // Words or motion curves whose fetch went unanswered (retried, does not block sweeping).
+    let missingSidecars = 0
 
     void (async () => {
       const breathe = slices(SLICE_MS)
@@ -178,9 +203,10 @@ export function useKeepAlongside(): void {
       if (cancelled) return
       const packWaits = (key: string | null | undefined): boolean => {
         if (!key || !unfilled.has(key)) return false
-        missing++
+        missingPictures++
         return true
       }
+      const keptRecent = installed ? recentIds() : null
       const songsDone = await runLimited(
         library.songs,
         AT_ONCE,
@@ -192,7 +218,7 @@ export function useKeepAlongside(): void {
               // A tab keeps none one at a time: its worker fetches each as it is
               // drawn, and only what a pack was to bring can be missing.
               const waits = packWaits(cloudLibrary.cloudCoverKeyNow(song.id))
-              if (!waits && keepsCovers && !(await ensureCover(song.id))) missing++
+              if (!waits && keepsCovers && !(await ensureCover(song.id))) missingPictures++
             } else if (connection) {
               // Waited on, so the server is asked for AT_ONCE covers at a time.
               await ensureServerCover(
@@ -202,21 +228,42 @@ export function useKeepAlongside(): void {
               )
             }
           }
-          // Words go with a kept file, which only an installed app has: a
-          // browser tab streams, and asks for the words when it plays.
-          if (!installed || !isDownloaded(latest.current.index, song.id)) return
-          if (!cancelled && !(await lyricsCache.has(song.id))) {
+          // Words and motion go with every kept file on an installed app — both
+          // explicit downloads and recently-played copies that play offline.
+          if (!installed) return
+          if (!isDownloaded(latest.current.index, song.id) && !keptRecent?.has(song.id)) return
+
+          const lyricsKey = fromCloud ? cloudLibrary.cloudLyricsKeyNow(song.id) : undefined
+          const hasLyrics = fromCloud
+            ? lyricsKey !== undefined
+              ? lyricsKey !== null
+              : song.lyricsKind !== 'none'
+            : !song.instrumental || song.lyricsKind !== 'none'
+          const needsLyrics =
+            hasLyrics &&
+            (!(await lyricsCache.has(song.id)) ||
+              (typeof lyricsKey === 'string' && !(await cloudLibrary.hasCloudText(lyricsKey))))
+          if (!cancelled && needsLyrics) {
             try {
               lyricsCache.write(song.id, await api.lyrics(song.id))
-            } catch {
-              // No words, or the server went away mid-pass: the next pass asks again.
+            } catch (error) {
+              // Unanswered (offline, bad signal, bucket cap): try again on the next pass.
+              // A 404 or instrumental is a real answer, so nothing is missing.
+              if (error instanceof ApiError && error.isUnanswered) missingSidecars++
             }
           }
-          if (!cancelled && !(await motionCache.has(song.id))) {
+
+          const motionKey = fromCloud ? cloudLibrary.cloudMotionKeyNow(song.id) : undefined
+          const hasMotion = fromCloud ? motionKey !== null : true
+          const needsMotion =
+            hasMotion &&
+            (!(await motionCache.has(song.id)) ||
+              (typeof motionKey === 'string' && !(await cloudLibrary.hasCloudText(motionKey))))
+          if (!cancelled && needsMotion) {
             try {
               motionCache.write(song.id, await api.motion(song.id))
-            } catch {
-              // Not analysed yet, or the server went away: likewise.
+            } catch (error) {
+              if (error instanceof ApiError && error.isUnanswered) missingSidecars++
             }
           }
         },
@@ -230,27 +277,29 @@ export function useKeepAlongside(): void {
           AT_ONCE,
           async key => {
             if (packWaits(key) || !keepsCovers) return
-            if (!(await ensurePicture(key))) missing++
+            if (!(await ensurePicture(key))) missingPictures++
           },
           isCancelled,
         )
         if (!artistsDone) return
       }
       if (cancelled) return
-      if (missing > 0) {
+      if (missingPictures === 0) {
+        // Every picture the library names is here: what it no longer names is
+        // not wanted, and is never looked at again. Asked of the library as it
+        // is now, so a cover it has named since is not swept.
+        const named = fromCloud ? cloudLibrary.cloudPicturesNow() : null
+        // A library naming no cover at all is one not loaded, more likely than
+        // one with none: nothing is swept on its word.
+        if (named && named.covers.size > 0) {
+          const keys = new Set(named.covers)
+          for (const artist of named.artists) keys.add(artist.banner).add(artist.portrait)
+          await sweepPictures(keys).catch(() => 0)
+        }
+      }
+      if (missingPictures > 0 || missingSidecars > 0) {
         again = setTimeout(() => setRetry(count => count + 1), RETRY_MISSING_MS)
         return
-      }
-      // Every picture the library names is here: what it no longer names is
-      // not wanted, and is never looked at again. Asked of the library as it
-      // is now, so a cover it has named since is not swept.
-      const named = fromCloud ? cloudLibrary.cloudPicturesNow() : null
-      // A library naming no cover at all is one not loaded, more likely than
-      // one with none: nothing is swept on its word.
-      if (named && named.covers.size > 0) {
-        const keys = new Set(named.covers)
-        for (const artist of named.artists) keys.add(artist.banner).add(artist.portrait)
-        await sweepPictures(keys).catch(() => 0)
       }
       // Only a pass that ran to the end counts. One called off — the server
       // changed, the app went offline — is run again when the effect next can.
@@ -261,7 +310,7 @@ export function useKeepAlongside(): void {
       cancelled = true
       if (again) clearTimeout(again)
     }
-  }, [installed, reachable, key, connection, fromCloud, retry])
+  }, [installed, reachable, indexReady, offline, key, connection, fromCloud, retry])
 
   useEffect(() => {
     if (!reachable || listsKey === null) return undefined

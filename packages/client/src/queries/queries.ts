@@ -618,6 +618,58 @@ export function useManifest(): UseQueryResult<SyncManifest, Error> {
 export const usePlaylistSongs = (playlistId: number | null): UseQueryResult<PlaylistSongs, Error> =>
   usePlaylistMembers(playlistId, STALE.halfMinute)
 
+/**
+ * Read something this device may already keep (words, a motion curve): show
+ * the kept copy immediately while the live answer is fetched, keep it if the
+ * question goes unanswered (offline, bad signal, bucket capped), and drop the
+ * optimistic copy if the live answer says it is gone (a 404).
+ */
+async function fetchWithSnapshot<T>(
+  client: QueryClient,
+  key: QueryKey,
+  load: () => Promise<T>,
+  snapshot: { read: () => Promise<T | null>; write: (value: T) => Promise<void> } | null,
+): Promise<T> {
+  const cache = client.getQueryCache()
+  const asking = cache.find({ queryKey: key, exact: true })
+  const letGo = (): boolean => cache.find({ queryKey: key, exact: true }) !== asking
+  let answered = false
+  let seeded = false
+  let saved: Promise<T | null> | undefined
+
+  if (snapshot && client.getQueryData(key) === undefined) {
+    saved = snapshot.read().catch(() => null)
+    void saved.then(copy => {
+      if (copy && !answered && !letGo() && client.getQueryData(key) === undefined) {
+        seeded = true
+        client.setQueryData(key, copy, { updatedAt: 0 })
+      }
+    })
+  }
+
+  try {
+    const fresh = await load()
+    answered = true
+    if (!letGo()) void snapshot?.write(fresh)
+    return fresh
+  } catch (error) {
+    answered = true
+    if (error instanceof ApiError && error.isUnanswered) {
+      if (!letGo() && !client.getQueryData(key)) {
+        const cached = await (saved ?? snapshot?.read().catch(() => null))
+        if (cached && !letGo() && !client.getQueryData(key)) {
+          client.setQueryData(key, cached)
+        }
+      }
+    } else if (seeded && !letGo()) {
+      // `setQueryData(key, undefined)` is a no-op in TanStack Query; clear the
+      // optimistic seed directly so a definitive 404 never leaves stale words.
+      asking?.setState({ data: undefined, dataUpdatedAt: 0 })
+    }
+    throw error
+  }
+}
+
 /** Lyrics for a song, which do not change unless someone edits them. */
 export function useLyrics(songId: number | null): UseQueryResult<LyricsResponse, Error> {
   const { ready } = useClientState()
@@ -627,23 +679,23 @@ export function useLyrics(songId: number | null): UseQueryResult<LyricsResponse,
     queryKey: queryKeys.lyrics(songId ?? 0),
     enabled: ready && songId !== null,
     staleTime: STALE.fiveMinutes,
+    // Always run so a copy kept on disk answers immediately offline too, even
+    // against a direct server whose default mode pauses queries without a link.
+    networkMode: 'offlineFirst',
     // A song with no lyrics is a 404 and will stay one; retrying is three more
     // requests for the same answer.
     retry: false,
-    queryFn: async (): Promise<LyricsResponse> => {
-      if (songId === null) throw new Error('no song')
-      try {
-        const lyrics = await clientApi().lyrics(songId)
-        void lyricsSnapshot()?.write(songId, lyrics)
-        return lyrics
-      } catch (error) {
-        // Only when the question went unanswered: a 404 means the words are
-        // gone, and a kept copy would be a stale answer to a fresh question.
-        if (error instanceof ApiError && error.isUnanswered) {
-          await keepCopy(client, queryKeys.lyrics(songId), lyricsSnapshot()?.read(songId))
-        }
-        throw error
-      }
+    queryFn: (): Promise<LyricsResponse> => {
+      if (songId === null) return Promise.reject(new Error('no song'))
+      const store = lyricsSnapshot()
+      return fetchWithSnapshot(
+        client,
+        queryKeys.lyrics(songId),
+        () => clientApi().lyrics(songId),
+        store
+          ? { read: () => store.read(songId), write: value => store.write(songId, value) }
+          : null,
+      )
     },
   })
 }
@@ -665,6 +717,7 @@ export function useMotion(songId: number | null): MotionCurve | null {
     queryKey: queryKeys.motion(songId ?? 0),
     enabled: ready && songId !== null,
     staleTime: STALE.hour,
+    networkMode: 'offlineFirst',
     // A song not analysed yet is a 404 until it is, and a device offline is
     // answered from its copy below; only a server stumbling is worth another go.
     retry: (failures, error) =>
@@ -673,19 +726,17 @@ export function useMotion(songId: number | null): MotionCurve | null {
       error.status >= 500 &&
       error.code !== API_ERROR.contractMismatch,
     select: decodeMotion,
-    queryFn: async (): Promise<Motion> => {
-      if (songId === null) throw new Error('no song')
-      try {
-        const motion = await clientApi().motion(songId)
-        void motionSnapshot()?.write(songId, motion)
-        return motion
-      } catch (error) {
-        // As for lyrics: only when the question went unanswered.
-        if (error instanceof ApiError && error.isUnanswered) {
-          await keepCopy(client, queryKeys.motion(songId), motionSnapshot()?.read(songId))
-        }
-        throw error
-      }
+    queryFn: (): Promise<Motion> => {
+      if (songId === null) return Promise.reject(new Error('no song'))
+      const store = motionSnapshot()
+      return fetchWithSnapshot(
+        client,
+        queryKeys.motion(songId),
+        () => clientApi().motion(songId),
+        store
+          ? { read: () => store.read(songId), write: value => store.write(songId, value) }
+          : null,
+      )
     },
   })
 

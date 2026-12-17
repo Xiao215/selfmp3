@@ -2,6 +2,7 @@ import { decodeBucketText } from '@selfmp3/shared'
 import type { CloudPlatform, DeviceStore, TextCache } from '@selfmp3/replica'
 import { CLOUD_FILES_CACHE, PLAYED_CACHE } from '../../sw/names'
 import { appPath } from './appPath'
+import { cloudFetch } from './cloudFetch'
 import { desktop } from './desktop/bridge'
 import { deviceModel } from './device'
 import { doormanUrl } from './doormanUrl'
@@ -41,6 +42,11 @@ const store: DeviceStore = {
 
 /** Lyrics, in the Cache API (`CLOUD_FILES_CACHE`): out of IndexedDB, which the replica fills. */
 const cacheApiTextCache: TextCache = {
+  has: async key => {
+    if (typeof caches === 'undefined') return false
+    const cache = await caches.open(CLOUD_FILES_CACHE)
+    return (await cache.match(appPath(`cloud-files/${key}`))) !== undefined
+  },
   read: async key => {
     if (typeof caches === 'undefined') return null
     const cache = await caches.open(CLOUD_FILES_CACHE)
@@ -68,6 +74,7 @@ const cacheApiTextCache: TextCache = {
 const TEXT_PREFIX = 'cloud-files/'
 
 const indexedDbTextCache: TextCache = {
+  has: async key => typeof (await readStored(`${TEXT_PREFIX}${key}`)) === 'string',
   read: async key => {
     const stored = await readStored(`${TEXT_PREFIX}${key}`)
     return typeof stored === 'string' ? stored : null
@@ -100,8 +107,7 @@ export const cloudPlatform: CloudPlatform = {
   doormanUrl,
   sharedServerUrl,
   store,
-  // The browser's own, which satisfies CloudFetch by being a superset of it.
-  fetch: (url, init) => fetch(url, init as RequestInit),
+  fetch: cloudFetch,
   randomBytes: into => crypto.getRandomValues(into),
 
   /**

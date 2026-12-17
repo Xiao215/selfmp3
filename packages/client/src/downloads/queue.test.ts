@@ -173,6 +173,13 @@ function setup(
 }
 
 describe('keeping songs on this device', () => {
+  it('marks the index loaded once load() settles', async () => {
+    const { queue } = setup()
+    expect(queue.getState().loaded).toBe(false)
+    await queue.load()
+    expect(queue.getState().loaded).toBe(true)
+  })
+
   it('lets go of a kept song the library no longer names, once the library has answered', async () => {
     const { storage, queue } = setup({ index: addEntry(addEntry(EMPTY_INDEX, entry(1)), entry(2)) })
     await queue.load()

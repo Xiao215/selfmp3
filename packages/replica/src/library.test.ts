@@ -300,6 +300,37 @@ describe('lyrics', () => {
 
     expect(await made.library.cloudLyrics(SESSION, 9)).toBeNull()
   })
+
+  it('reports whether a cached text file is already kept locally', async () => {
+    const bucket = fakeBucket()
+    const store = memoryStore()
+    const kept = new Map<string, string>()
+    const platform: CloudPlatform = {
+      ...platformFor(bucket, store),
+      textCache: {
+        has: key => Promise.resolve(kept.has(key)),
+        read: key => Promise.resolve(kept.get(key) ?? null),
+        write: (key, text) => {
+          kept.set(key, text)
+          return Promise.resolve()
+        },
+        clear: () => {
+          kept.clear()
+          return Promise.resolve()
+        },
+      },
+    }
+    const session = createCloudSession(platform)
+    const library = createCloudLibrary(platform, session)
+    await store.write(FILES_KEY, {
+      9: { audio: 'audio/9.m4a', cover: null, lyrics: 'lyrics/9.words', lyricsKind: 'synced' },
+    })
+    bucket.files.set('lyrics/9.words', { text: 'hello', romanized: null })
+
+    expect(await library.hasCloudText('lyrics/9.words')).toBe(false)
+    await library.cloudLyrics(SESSION, 9)
+    expect(await library.hasCloudText('lyrics/9.words')).toBe(true)
+  })
 })
 
 describe('motion curves', () => {

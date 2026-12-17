@@ -2,9 +2,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { Library, Playlist, PlaylistSongs, Settings, Song } from '@selfmp3/shared'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import type {
+  Library,
+  LyricsResponse,
+  Motion,
+  Playlist,
+  PlaylistSongs,
+  Settings,
+  Song,
+} from '@selfmp3/shared'
 import type { Api } from '../api/api.js'
+import { ApiError } from '../api/error.js'
 import { configureClient } from '../runtime.js'
 import { queryKeys } from './keys.js'
 import {
@@ -13,7 +22,7 @@ import {
   useChangeSongTags,
   useUpdateSettings,
 } from './mutations.js'
-import { useLibrary } from './queries.js'
+import { useLibrary, useLyrics, useMotion } from './queries.js'
 
 /*
  * What an edit asks for again, checked at the cache: a playlist's member list
@@ -81,10 +90,18 @@ let serverLibrary: Library
 /** Set to hold the server's answer back, as a slow one does. */
 let slowAnswer: Promise<Library> | null = null
 const savedCopies: Library[] = []
+let lyricsHandler: (songId: number) => Promise<LyricsResponse> = () =>
+  Promise.reject(new ApiError(404, 'no lyrics', 'not_found'))
+let motionHandler: (songId: number) => Promise<Motion> = () =>
+  Promise.reject(new ApiError(404, 'no motion', 'not-analysed'))
+const keptLyrics = new Map<number, LyricsResponse>()
+const keptMotion = new Map<number, Motion>()
 
 configureClient({
   api: {
     library: () => slowAnswer ?? Promise.resolve(serverLibrary),
+    lyrics: (songId: number) => lyricsHandler(songId),
+    motion: (songId: number) => motionHandler(songId),
     // The song had tag 10; what the change leaves it with.
     changeSongTags: (id: number, change: { add: number[]; remove: number[] }) =>
       Promise.resolve(song(id, { tagIds: change.add })),
@@ -101,10 +118,27 @@ configureClient({
       return Promise.resolve()
     },
   },
+  lyricsSnapshot: {
+    read: songId => Promise.resolve(keptLyrics.get(songId) ?? null),
+    write: (songId, lyrics) => {
+      keptLyrics.set(songId, lyrics)
+      return Promise.resolve()
+    },
+  },
+  motionSnapshot: {
+    read: songId => Promise.resolve(keptMotion.get(songId) ?? null),
+    write: (songId, motion) => {
+      keptMotion.set(songId, motion)
+      return Promise.resolve()
+    },
+  },
 })
 
 const roots: Root[] = []
 afterEach(() => {
+  onlineManager.setOnline(true)
+  keptLyrics.clear()
+  keptMotion.clear()
   for (const root of roots.splice(0)) act(() => root.unmount())
 })
 
@@ -340,5 +374,87 @@ describe('useUpdateSettings', () => {
     await vi.waitFor(() => expect(server.fail).toHaveLength(1))
     await act(async () => server.fail[0]?.())
     expect(held()?.smartFeatures).toBe(true)
+  })
+})
+
+describe('useLyrics', () => {
+  const CACHED: LyricsResponse = {
+    source: 'cloud',
+    kind: 'synced',
+    text: '[00:01.00]cached line',
+    romanized: null,
+  }
+  const FRESH: LyricsResponse = {
+    source: 'cloud',
+    kind: 'synced',
+    text: '[00:01.00]fresh line',
+    romanized: null,
+  }
+
+  it('shows kept lyrics immediately while a slow network request is still in flight', async () => {
+    keptLyrics.set(7, CACHED)
+    let resolveFetch!: (value: LyricsResponse) => void
+    lyricsHandler = () =>
+      new Promise<LyricsResponse>(resolve => {
+        resolveFetch = resolve
+      })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const result = mount(client, () => useLyrics(7))
+
+    await vi.waitFor(() => expect(result().data).toEqual(CACHED))
+    expect(result().isLoading).toBe(false)
+
+    await act(async () => resolveFetch(FRESH))
+    await vi.waitFor(() => expect(result().data).toEqual(FRESH))
+    expect(keptLyrics.get(7)).toEqual(FRESH)
+  })
+
+  it('reads kept lyrics offline even when the client default networkMode is online', async () => {
+    keptLyrics.set(8, CACHED)
+    lyricsHandler = () => Promise.reject(new ApiError(0, 'offline', 'offline'))
+    onlineManager.setOnline(false)
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, networkMode: 'online' } },
+    })
+    const result = mount(client, () => useLyrics(8))
+
+    await vi.waitFor(() => expect(result().data).toEqual(CACHED))
+    expect(result().isLoading).toBe(false)
+  })
+
+  it('drops the optimistically shown copy when the live answer is a 404', async () => {
+    keptLyrics.set(9, CACHED)
+    let rejectFetch!: (error: Error) => void
+    lyricsHandler = () =>
+      new Promise<LyricsResponse>((_resolve, reject) => {
+        rejectFetch = reject
+      })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const result = mount(client, () => useLyrics(9))
+
+    await vi.waitFor(() => expect(result().data).toEqual(CACHED))
+    await act(async () => rejectFetch(new ApiError(404, 'no lyrics', 'not_found')))
+    await vi.waitFor(() => expect(result().data).toBeUndefined())
+    expect(result().error).toBeInstanceOf(ApiError)
+  })
+})
+
+describe('useMotion', () => {
+  const CURVE: Motion = {
+    version: 1,
+    rate: 20,
+    duration: 0.15,
+    loudness: 'AED/',
+    onset: '/wAA',
+  }
+
+  it('shows a kept motion curve immediately while a slow request is in flight', async () => {
+    keptMotion.set(5, CURVE)
+    motionHandler = () => new Promise<Motion>(() => undefined)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const result = mount(client, () => useMotion(5))
+
+    await vi.waitFor(() => expect(result()).not.toBeNull())
+    expect(result()?.rate).toBe(20)
   })
 })

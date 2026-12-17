@@ -67,6 +67,12 @@ export interface LibraryFilesApi {
    * none is loaded yet, when only `cloudCoverKey` can say.
    */
   cloudCoverKeyNow: (songId: number) => string | null | undefined
+  /** A song's lyrics in the bucket (`lyrics/<sha256>.words`), from memory; undefined while none is loaded. */
+  cloudLyricsKeyNow: (songId: number) => string | null | undefined
+  /** A song's motion curve in the bucket (`lyrics/<sha256>.json`), from memory; undefined while none is loaded. */
+  cloudMotionKeyNow: (songId: number) => string | null | undefined
+  /** Whether a bucket text file is already kept locally in `textCache`. */
+  hasCloudText: (key: string) => Promise<boolean>
   /**
    * An artist's picture in the bucket, by any spelling of their name, from the
    * library held in memory: null for an artist with none, undefined while no
@@ -232,6 +238,29 @@ export function createLibraryFiles(
     return files[songId]?.cover ?? null
   }
 
+  function cloudLyricsKeyNow(songId: number): string | null | undefined {
+    const files = held()?.files
+    if (!files) return undefined
+    return files[songId]?.lyrics ?? null
+  }
+
+  function cloudMotionKeyNow(songId: number): string | null | undefined {
+    const files = held()?.files
+    if (!files) return undefined
+    return files[songId]?.motion ?? null
+  }
+
+  async function hasCloudText(key: string): Promise<boolean> {
+    const cache = platform.textCache
+    if (!cache) return false
+    try {
+      if (cache.has) return await cache.has(key)
+      return (await cache.read(key)) !== null
+    } catch {
+      return false
+    }
+  }
+
   function cloudAudioKeyNow(songId: number): string | null | undefined {
     const files = held()?.files
     if (!files) return undefined
@@ -365,6 +394,9 @@ export function createLibraryFiles(
       cloudMotion,
       cloudCoverKey,
       cloudCoverKeyNow,
+      cloudLyricsKeyNow,
+      cloudMotionKeyNow,
+      hasCloudText,
       cloudArtistPictureNow,
       cloudPicturesNow,
       cloudManifest,

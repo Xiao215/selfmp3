@@ -24,6 +24,8 @@ const RETRY_DELAYS_MS = [2_000, 10_000]
 
 export interface DownloadQueueState {
   readonly index: DownloadIndex
+  /** Whether `load()` has finished reading the saved index from storage. */
+  readonly loaded: boolean
   /** Ids still to fetch, in order. Includes the one in flight. */
   readonly queue: readonly number[]
   readonly activeSongId: number | null
@@ -36,6 +38,7 @@ export interface DownloadQueueState {
 
 const INITIAL_STATE: DownloadQueueState = {
   index: EMPTY_INDEX,
+  loaded: false,
   queue: [],
   activeSongId: null,
   bytesWritten: 0,
@@ -159,7 +162,7 @@ export class DownloadQueue {
 
   async load(): Promise<void> {
     if (!this.#storage.available) {
-      this.#patch({ index: EMPTY_INDEX })
+      this.#patch({ index: EMPTY_INDEX, loaded: true })
       return
     }
     let index: DownloadIndex | null = null
@@ -170,7 +173,7 @@ export class DownloadQueue {
       // again. Losing the index is annoying, not dangerous.
       index = null
     }
-    this.#patch({ index: index ?? EMPTY_INDEX })
+    this.#patch({ index: index ?? EMPTY_INDEX, loaded: true })
   }
 
   /**

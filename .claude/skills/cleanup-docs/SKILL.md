@@ -46,8 +46,7 @@ For each doc in scope:
    `package.json` and `apps/server/src/cli/`.
 3. **Check every link**, both to other docs (with `#anchors`) and to code paths.
 4. **Feature notes need a `**Where:**` line** near the top (Foundation 7): which
-   platforms carry the feature and, when one does not, why. Most notes are
-   missing it today.
+   platforms carry the feature and, when one does not, why.
 5. **Look for what is gone.** Removed settings, deleted routes, an old flow
    still described step by step, "coming soon" for something that shipped, or
    a plan whose work is done.

@@ -81,6 +81,10 @@ packages/desktop-bridge  the contract between the desktop app's shell and the pa
                          channel names, a zod schema for every argument and every
                          reply, and the application menu as data
 
+packages/ytclient        client-side YouTube lookup and download (youtubei.js +
+                         BotGuard), bundled for the browser sandbox frame and the
+                         phone's webview (docs/features/client-download.md)
+
 apps/desktop             the Electron shell around apps/app's web export
   src/main/              the shell: window and bounds, `app://` with byte ranges,
                          files on disk, keychain, menu, Dock, deep links, updates
@@ -334,8 +338,10 @@ code comments cite them by number. Where a rule can be enforced by a tool, it is
 **1. No platform in packages.** `packages/replica`, `packages/client` and
 `packages/desktop-bridge` compile without the DOM library, so a reach for
 `window` fails at build time. `packages/shared` has the DOM library for one
-name, `URL`, and touches nothing else of a browser. If a package needs the
-platform, it declares an interface and the app supplies it — the pattern
+name, `URL`, and touches nothing else of a browser. `packages/ytclient` is the
+one exception: it runs inside a browser sandbox frame or phone webview and needs
+a real `window` for BotGuard. If any other package needs the platform, it
+declares an interface and the app supplies it — the pattern
 `packages/replica/src/platform.ts` uses for `CloudFetch` and `DeviceStore`.
 *Enforced by:* `"lib": ["ES2023"]` in each package's tsconfig.
 

@@ -378,9 +378,10 @@ only the links, about 20,000. The `umap-js` package would do the same, but bring
 and optimisation libraries for a few hundred lines that are easy to read and test here.
 
 **Cost.** On an M1, 1,500 songs take about 3.6 s from nothing and 1.9 s from the last map;
-a Pi 4 is perhaps five times slower. The fold waits a turn (`setImmediate`) every few steps,
-so the server is never held for more than about 50 ms on an M1 and keeps answering its
-health probe throughout (a server that stops answering it reads to every device as gone).
+a Pi 4 is perhaps five times slower. Every loop of the fold checks the clock between small
+pieces of work and yields (`setImmediate`) once 10 ms have run (`SLICE_MS`), so even a
+6,000-song library on a Pi keeps the event loop answering health probes throughout (a server
+that stops answering reads to every device as gone).
 
 **Holding still.** The same songs always make the same map: songs are taken in key order and
 every random draw comes from a fixed seed. A map made after songs were heard starts from

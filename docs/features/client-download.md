@@ -53,7 +53,10 @@ which is redeployed whenever we like:
    songs are still the server's.
 3. One song at a time, the app tells the server it is starting, downloads the
    m4a through the extension, and uploads it (`PUT /api/import/device/jobs/:id/file`),
-   with its SHA-256 and the video's description in two headers.
+   with its SHA-256 and the video's description in two headers. Live broadcasts
+   and upcoming streams are refused at the first player answer
+   (`LIVE_STREAM_REFUSAL` in `packages/ytclient/src/download.ts`), matching the
+   server's yt-dlp check.
 4. The server checks the file: the right hash, no bigger than any song, and
    ffprobe finds audio as long as the song. Only then does the job leave the
    device. A file that fails a check is refused and never reaches the library.

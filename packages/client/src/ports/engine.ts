@@ -131,8 +131,19 @@ export interface EngineWiring {
    * Null, or a null answer, means the engine shows what it can work out.
    */
   trackMetadata: ((songId: number) => TrackMetadata | null) | null
+  /**
+   * Loudness of a song in integrated LUFS, or null when not analysed yet.
+   * Read by both engines when matching volume.
+   */
+  trackLoudness: ((songId: number) => number | null) | null
   /** Every progress tick, for counting a play. */
   onProgress: ((currentTime: number, duration: number) => void) | null
+}
+
+/** Settings the engine applies to playback on this device. */
+export interface EngineConfig {
+  readonly crossfadeSeconds?: number
+  readonly matchVolume?: boolean
 }
 
 export interface PlaybackEngine {
@@ -152,7 +163,7 @@ export interface PlaybackEngine {
 
   subscribe(listener: (state: EngineState) => void): () => void
 
-  configure(options: { crossfadeSeconds: number }): void
+  configure(options: EngineConfig): void
 
   load(songId: number, options?: LoadOptions): Promise<void>
   play(): Promise<void>

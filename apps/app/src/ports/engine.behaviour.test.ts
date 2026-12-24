@@ -370,4 +370,48 @@ describe.each(Object.keys(rigs))('the %s engine', name => {
     expect(ended).toBe(0)
     expect(engine.state.playing).toBe(false)
   })
+
+  it('levels loud tracks to −16 LUFS, falls back gently when unanalysed, and flips live', async () => {
+    const { engine, level, end } = await rig()
+    const loudness = new Map<number, number | null>([
+      [1, -10], // 6 dB above target
+      [2, -20], // quieter than target → unity
+      [3, null], // unanalysed → −4 dB fallback
+    ])
+    let next: number | null = 2
+    engine.connect({
+      streamUrl: address,
+      nextTrackId: () => next,
+      trackLoudness: id => loudness.get(id) ?? null,
+    })
+    engine.configure({ matchVolume: true })
+
+    await engine.load(1)
+    expect(level()).toBeCloseTo(10 ** (-6 / 20), 4)
+    // User volume stays clean even while output is attenuated.
+    expect(engine.state.volume).toBe(1)
+
+    // User volume scales on top of loudness gain.
+    engine.setVolume(0.5)
+    expect(engine.state.volume).toBe(0.5)
+    expect(level()).toBeCloseTo(0.5 * 10 ** (-6 / 20), 4)
+
+    // Toggling Match volume off takes effect immediately on the current song.
+    engine.configure({ matchVolume: false })
+    expect(level()).toBeCloseTo(0.5, 4)
+
+    // Toggling back on restores attenuation immediately.
+    engine.configure({ matchVolume: true })
+    expect(level()).toBeCloseTo(0.5 * 10 ** (-6 / 20), 4)
+
+    // Advancing to a quiet track lifts output back to the user's level.
+    end()
+    await engine.load(2)
+    expect(level()).toBeCloseTo(0.5, 4)
+
+    // An unanalysed track gets the −4 dB fallback rather than full unity.
+    next = null
+    await engine.load(3)
+    expect(level()).toBeCloseTo(0.5 * 10 ** (-4 / 20), 4)
+  })
 })

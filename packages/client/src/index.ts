@@ -80,6 +80,7 @@ export * from './listens/counting.js'
 
 export type {
   EngineCapabilities,
+  EngineConfig,
   EngineState,
   EngineWiring,
   FrequencyAnalyser,

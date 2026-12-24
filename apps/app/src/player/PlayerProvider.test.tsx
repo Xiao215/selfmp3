@@ -5,6 +5,7 @@ import type { Library, Song } from '@selfmp3/shared'
 import type { EngineState, EngineWiring, PlaybackEngine } from '@selfmp3/client'
 
 import { PlayerProvider, usePlayer, type PlayerApi } from './PlayerProvider'
+import { setMatchVolume } from './matchVolumePref'
 import { setRoomTracks } from './roomTracks'
 import { currentToasts } from '../ui/toast'
 import { STORAGE_BUSY } from '../ports/streamFailure.model'
@@ -770,5 +771,40 @@ describe('songs deleted on another device', () => {
     expect(mockEngine.pause).toHaveBeenCalled()
     expect([...api.queue.items]).toEqual([3])
     expect(mockEngine.load).toHaveBeenLastCalledWith(3, { autoplay: false })
+  })
+})
+
+describe('Match volume wiring', () => {
+  it('configures the engine with Match volume on by default, flips live, and reads song loudness', async () => {
+    setMatchVolume(true)
+    const loud = {
+      ...song(1),
+      audioFeatures: {
+        bpm: 120,
+        energy: 0.8,
+        loudnessLufs: -9.5,
+        key: 'A minor',
+        camelot: '8A',
+        danceability: 0.7,
+        analyzedAt: '2026-01-01T00:00:00.000Z',
+        version: 1,
+      },
+    }
+    mockLibrary.songs = [loud, song(2)]
+    await draw()
+
+    expect(mockEngine.configure).toHaveBeenLastCalledWith({
+      crossfadeSeconds: 0,
+      matchVolume: true,
+    })
+    expect(mockWiring.trackLoudness?.(1)).toBe(-9.5)
+    expect(mockWiring.trackLoudness?.(2)).toBeNull()
+
+    await act(() => setMatchVolume(false))
+    expect(mockEngine.configure).toHaveBeenLastCalledWith({
+      crossfadeSeconds: 0,
+      matchVolume: false,
+    })
+    await act(() => setMatchVolume(true))
   })
 })

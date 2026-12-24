@@ -1,4 +1,4 @@
-import { clamp01 } from '@selfmp3/shared'
+import { clamp, clamp01 } from '@selfmp3/shared'
 
 import type { EngineState, EngineWiring } from './engine.js'
 
@@ -32,6 +32,7 @@ const UNWIRED: EngineWiring = {
   streamUrl: null,
   streamHeaders: null,
   trackMetadata: null,
+  trackLoudness: null,
   onProgress: null,
 }
 
@@ -109,9 +110,37 @@ export function volumeChange(
   return { volume, muted: volume === 0 ? state.muted : false }
 }
 
-/** What the platform should actually play at. */
-export function audibleLevel(state: Pick<EngineState, 'volume' | 'muted'>): number {
-  return state.muted ? 0 : state.volume
+/** Target integrated loudness for Match volume, in LUFS (Apple Sound Check level). */
+export const MATCH_VOLUME_TARGET_LUFS = -16
+/**
+ * Assumed integrated loudness for songs without a measured value yet (fresh
+ * imports or a friend's room track): a gentle −4 dB cut keeps them close to
+ * leveled songs instead of jumping louder.
+ */
+export const UNANALYSED_LOUDNESS_LUFS = -12
+/** Deepest attenuation applied, in dB, as a guardrail against outlier readings. */
+const MIN_MATCH_GAIN_DB = -18
+
+/**
+ * Linear gain (0–1) for a song under Match volume.
+ *
+ * Attenuate-only: loud masters are turned down toward `MATCH_VOLUME_TARGET_LUFS`
+ * and quiet tracks stay at unity (`1`), so playback never clips, needs no Web
+ * Audio graph, and behaves identically across web, desktop and phones.
+ */
+export function loudnessGain(loudnessLufs: number | null | undefined, enabled: boolean): number {
+  if (!enabled) return 1
+  const lufs =
+    typeof loudnessLufs === 'number' && Number.isFinite(loudnessLufs)
+      ? loudnessLufs
+      : UNANALYSED_LOUDNESS_LUFS
+  const db = clamp(MATCH_VOLUME_TARGET_LUFS - lufs, MIN_MATCH_GAIN_DB, 0)
+  return db === 0 ? 1 : 10 ** (db / 20)
+}
+
+/** What the platform should actually play at, after any per-song loudness gain. */
+export function audibleLevel(state: Pick<EngineState, 'volume' | 'muted'>, gain = 1): number {
+  return state.muted ? 0 : clamp01(state.volume * clamp01(gain))
 }
 
 /**

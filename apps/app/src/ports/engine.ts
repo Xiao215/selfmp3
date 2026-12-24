@@ -3,9 +3,11 @@ import {
   audibleLevel,
   EngineHub,
   lookaheadId,
+  loudnessGain,
   unplayableState,
   volumeChange,
   type EngineCapabilities,
+  type EngineConfig,
   type EngineState,
   type EngineWiring,
   type FrequencyAnalyser,
@@ -54,7 +56,7 @@ import { thisPlace } from './place'
  * ends. (`LoadOptions` makes that every engine's rule.)
  */
 
-/** What this engine can do, before one is made: Settings has no Playback here. */
+/** What this engine can do, before one is made. */
 export const engineCapabilities: EngineCapabilities = {
   // Two files cannot overlap in one native player.
   crossfade: false,
@@ -89,6 +91,7 @@ class NativeEngine implements PlaybackEngine {
 
   /** State, listeners and wiring, as the browser's engine keeps them (`@selfmp3/client`). */
   readonly #hub = new EngineHub()
+  #matchVolume = false
   #subscriptions: { remove: () => void }[] = []
   #currentSongId: number | null = null
   /** What we last handed the player as the song after this one, and where it was to come from. */
@@ -144,9 +147,13 @@ class NativeEngine implements PlaybackEngine {
     return this.#hub.subscribe(listener)
   }
 
-  configure(): void {
-    // Crossfade and gapless are the player's own business here: it is already
-    // gapless within its queue, and it cannot crossfade at all.
+  configure(options: EngineConfig): void {
+    // Crossfade is ignored here (track-player plays gapless and cannot overlap),
+    // but Match volume applies immediately to whatever is loaded.
+    if (options.matchVolume !== undefined && options.matchVolume !== this.#matchVolume) {
+      this.#matchVolume = options.matchVolume
+      if (this.#currentSongId !== null) this.#applyVolume()
+    }
   }
 
   async load(songId: number, options: LoadOptions = {}): Promise<void> {
@@ -182,6 +189,8 @@ class NativeEngine implements PlaybackEngine {
     // player: it is about to put its own song in, and this one has to be put
     // back rather than taken as sounding.
     if (this.#currentSongId === songId && !this.#loading) {
+      await TrackPlayer.setVolume(this.#levelFor(songId))
+      if (overtaken()) return
       if (startAt !== undefined) await TrackPlayer.seekTo(startAt)
       if (overtaken()) return
       if (autoplay) await TrackPlayer.play()
@@ -226,6 +235,8 @@ class NativeEngine implements PlaybackEngine {
 
       this.#currentSongId = songId
       this.#queuedNext = null
+      await TrackPlayer.setVolume(this.#levelFor(songId))
+      if (overtaken()) return
       if (startAt !== undefined && startAt > 0) await TrackPlayer.seekTo(startAt)
       if (overtaken()) return
       if (autoplay) await TrackPlayer.play()
@@ -306,13 +317,26 @@ class NativeEngine implements PlaybackEngine {
 
   setVolume(volume: number): void {
     const next = volumeChange(this.#hub.state, volume)
-    void TrackPlayer.setVolume(audibleLevel(next))
     this.#hub.patch(next)
+    this.#applyVolume()
   }
 
   setMuted(muted: boolean): void {
-    void TrackPlayer.setVolume(audibleLevel({ volume: this.#hub.state.volume, muted }))
     this.#hub.patch({ muted })
+    this.#applyVolume()
+  }
+
+  /** Effective player volume for `songId`, combining user volume, mute and Match volume. */
+  #levelFor(songId: number | null): number {
+    const gain =
+      this.#matchVolume && songId !== null
+        ? loudnessGain(this.#hub.wiring.trackLoudness?.(songId) ?? null, true)
+        : 1
+    return audibleLevel(this.#hub.state, gain)
+  }
+
+  #applyVolume(): void {
+    void TrackPlayer.setVolume(this.#levelFor(this.#currentSongId))
   }
 
   analyser(): FrequencyAnalyser | null {
@@ -391,6 +415,8 @@ class NativeEngine implements PlaybackEngine {
         // usually agrees, and `load` then recognises this song and leaves it be.
         this.#currentSongId = songId
         this.#queuedNext = null
+        // Gapless background advance: apply the new song's loudness gain right away.
+        this.#applyVolume()
         this.#hub.wiring.onTrackEnd?.()
       }),
     )

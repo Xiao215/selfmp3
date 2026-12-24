@@ -1,7 +1,8 @@
 # Audio intelligence
 
-Every song is analysed once, on the server, and the results power four things: Ask's
-filters over tempo and energy ([ai.md](ai.md)); an auto-mix mode that orders the queue into
+Every song is analysed once, on the server, and the results power five things: Ask's
+filters over tempo and energy ([ai.md](ai.md)); **Match volume**, which levels loud and
+quiet songs during playback; an auto-mix mode that orders the queue into
 a smooth path and picks a crossfade per transition; the visuals a song with no lyrics is
 given ([now-playing.md](now-playing.md#songs-with-no-words)); and, from a listening model
 that hears each song ([How songs sound](#how-songs-sound)), "Sounds like" and Ask finding
@@ -88,6 +89,15 @@ GET /api/songs/:id/similar?limit=20
   with crossfade set to 0, auto-mix uses 4 seconds.
 
 The toggle is per device and remembered.
+
+**Match volume** is a toggle in **Settings › Playback** (on by default, remembered per
+device). Using each song's `loudnessLufs`, both playback engines attenuate loud masters
+toward −16 LUFS without boosting quiet tracks above unity — no clipping, no Web Audio graph,
+and identical behaviour on web, desktop, iOS and Android (floored at −18 dB against outlier
+readings). Songs without a measured loudness yet (fresh imports or a friend's room track)
+get a gentle −4 dB cut (assumed −12 LUFS) so they do not jump louder than leveled tracks.
+During a crossfade on web and desktop, the outgoing and incoming tracks each keep their own
+gain, and flipping the toggle takes effect immediately on the song playing.
 
 ## How songs sound
 
@@ -216,6 +226,10 @@ the next run.
   like", matching words), `map.ts` and `soundMap.ts` (the sound map), `eval.ts`
 - `apps/server/src/ai/describe.ts` (`soundOrder`, not exported) — Ask's songs in the order they sound
 - `scripts/sound-models/` — the export, its requirements and the model's licences
+- `packages/client/src/ports/engineCore.ts` (`loudnessGain`, `audibleLevel`) and
+  `apps/app/src/player/matchVolumePref.ts` — Match volume gain maths and device preference
+  (wired into `apps/app/src/ports/engine.web.ts`, `apps/app/src/ports/engine.ts` and
+  `apps/app/src/features/settings/SettingsScreen.tsx`)
 - `packages/client/src/queue/autoMix.ts` — queue ordering and per-transition crossfade (tested)
 - `apps/app/src/features/song/SongFacts.tsx` (`SoundStrip`) and `playSimilar.ts` — a song's
   sound and Play similar songs; the auto-mix toggle is in `features/queue/UpNextParts.tsx`

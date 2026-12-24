@@ -2,9 +2,11 @@ import {
   audibleLevel,
   EngineHub,
   lookaheadId,
+  loudnessGain,
   unplayableState,
   volumeChange,
   type EngineCapabilities,
+  type EngineConfig,
   type EngineState,
   type EngineWiring,
   type LoadOptions,
@@ -91,6 +93,7 @@ class AudioEngine implements PlaybackEngine {
   readonly #hub = new EngineHub()
 
   #crossfadeSeconds = 0
+  #matchVolume = false
 
   /**
    * Song id currently loaded into the primary element — after a handover, the
@@ -159,8 +162,14 @@ class AudioEngine implements PlaybackEngine {
 
   // --- configuration -------------------------------------------------------
 
-  configure(options: { crossfadeSeconds: number }): void {
-    this.#crossfadeSeconds = clamp(options.crossfadeSeconds, 0, 12)
+  configure(options: EngineConfig): void {
+    if (options.crossfadeSeconds !== undefined) {
+      this.#crossfadeSeconds = clamp(options.crossfadeSeconds, 0, 12)
+    }
+    if (options.matchVolume !== undefined && options.matchVolume !== this.#matchVolume) {
+      this.#matchVolume = options.matchVolume
+      this.#applyVolume()
+    }
   }
 
   // --- playback ------------------------------------------------------------
@@ -187,6 +196,7 @@ class AudioEngine implements PlaybackEngine {
       // A fade under way is into the song after this one, which is not next any more.
       this.#abortCrossfade()
       this.#handoverArmed = false
+      this.#applyVolume()
       if (options.startAt !== undefined) {
         // Not fetched yet (`#startWhenPlayed`): the position waits with it.
         if (this.#startWhenPlayed !== null) this.#startWhenPlayed = options.startAt
@@ -237,7 +247,7 @@ class AudioEngine implements PlaybackEngine {
     this.#currentId = songId
     this.#preloadedId = null
     this.#secondary.removeAttribute('src')
-    this.#primary.volume = audibleLevel(this.#hub.state)
+    this.#applyVolume()
     // The length too: the song before's stood under this one's title until
     // its metadata came, and the bar's fallback (the library's) never showed.
     const duration = this.#primary.duration
@@ -351,13 +361,13 @@ class AudioEngine implements PlaybackEngine {
 
   setVolume(volume: number): void {
     const next = volumeChange(this.#hub.state, volume)
-    this.#primary.volume = audibleLevel(next)
     this.#hub.patch(next)
+    this.#applyVolume()
   }
 
   setMuted(muted: boolean): void {
-    this.#primary.volume = audibleLevel({ volume: this.#hub.state.volume, muted })
     this.#hub.patch({ muted })
+    this.#applyVolume()
   }
 
   /** Free both elements. Called when the app unmounts. */
@@ -641,20 +651,23 @@ class AudioEngine implements PlaybackEngine {
     this.#fadeTimer = setInterval(() => {
       const elapsed = performance.now() - startedAt
       const t = Math.min(1, elapsed / durationMs)
-      // Read on every tick, so a volume change or mute during the fade is heard.
-      const target = audibleLevel(this.#hub.state)
+      // Read on every tick, so a volume change, mute or Match volume flip
+      // during the fade is heard, and each track keeps its own loudness gain.
+      const outgoing = this.#levelFor(this.#currentId)
+      const incoming = this.#levelFor(this.#preloadedId)
 
-      this.#primary.volume = Math.cos((t * Math.PI) / 2) * target
-      this.#secondary.volume = Math.sin((t * Math.PI) / 2) * target
+      this.#primary.volume = Math.cos((t * Math.PI) / 2) * outgoing
+      this.#secondary.volume = Math.sin((t * Math.PI) / 2) * incoming
 
       if (t >= 1) {
         this.#stopFade()
-        this.#swap()
-        // The next track is already playing, faded all the way in: the `load()`
-        // that follows this callback finds it current and carries on with it.
+        // Set before `#swap()` so the promoted element gets the incoming song's gain.
         this.#currentId = this.#preloadedId
         this.#preloadedId = null
         this.#handoverArmed = false
+        this.#swap()
+        // The next track is already playing, faded all the way in: the `load()`
+        // that follows this callback finds it current and carries on with it.
         this.#hub.wiring.onTrackEnd?.()
       }
     }, FADE_TICK_MS)
@@ -676,7 +689,7 @@ class AudioEngine implements PlaybackEngine {
     this.#secondary.pause()
     this.#secondary.currentTime = 0
     this.#secondary.volume = 0
-    this.#primary.volume = audibleLevel(this.#hub.state)
+    this.#primary.volume = this.#levelFor(this.#currentId)
     this.#handoverArmed = false
   }
 
@@ -698,10 +711,24 @@ class AudioEngine implements PlaybackEngine {
     this.#secondary = old
 
     this.#attach(this.#primary)
-    this.#primary.volume = audibleLevel(this.#hub.state)
+    this.#primary.volume = this.#levelFor(this.#currentId)
     // The element being promoted has been playing for a whole crossfade
     // already, so no `play` event is coming: take the truth from the element.
     this.#hub.patch({ playing: !this.#primary.paused })
+  }
+
+  /** Effective element volume for `songId`, combining user volume, mute and Match volume. */
+  #levelFor(songId: number | null): number {
+    const gain =
+      this.#matchVolume && songId !== null
+        ? loudnessGain(this.#hub.wiring.trackLoudness?.(songId) ?? null, true)
+        : 1
+    return audibleLevel(this.#hub.state, gain)
+  }
+
+  /** Write the current level to `#primary`, leaving an active crossfade tick in charge. */
+  #applyVolume(): void {
+    if (this.#fadeTimer === null) this.#primary.volume = this.#levelFor(this.#currentId)
   }
 }
 

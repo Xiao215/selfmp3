@@ -56,6 +56,7 @@ import { coverFor, KEPT_COVER_SIZE } from '../offline/covers'
 import { useDownloads } from '../offline/DownloadsProvider'
 import { createEngine } from '../ports/engine'
 import { useCrossfadeSeconds } from './crossfadePref'
+import { useMatchVolume } from './matchVolumePref'
 import { useVolumeControls } from './useVolumeControls'
 import { useSleepTimer } from './useSleepTimer'
 import { usePlayReporting } from './usePlayReporting'
@@ -353,6 +354,7 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactNode
     [keepLibraryPlayed],
   )
   const crossfadeSeconds = useCrossfadeSeconds()
+  const matchVolume = useMatchVolume()
 
   // Built once and kept: an engine outlives every render, and rebuilding it
   // would mean dropping the audio that is playing. Its wiring is handed over
@@ -696,6 +698,16 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactNode
           ...(song.duration > 0 ? { duration: song.duration } : {}),
           contentType: song.mime,
         }
+      },
+
+      trackLoudness: songId => {
+        const track = roomTrack(songId)
+        const own = track ? ownCopy(track) : null
+        const song =
+          (own !== null ? songsRef.current.get(own) : undefined) ??
+          songsRef.current.get(songId) ??
+          track?.song
+        return song?.audioFeatures?.loudnessLufs ?? null
       },
 
       onProgress: position => {
@@ -1386,8 +1398,11 @@ export function PlayerProvider({ children }: { children: ReactNode }): ReactNode
   useEffect(() => {
     // No fade into a song that is about to be stopped: with one, the next song
     // would already be playing when this one "ends".
-    engine.configure({ crossfadeSeconds: sleep.atSongEnd ? 0 : nextCrossfadeSeconds })
-  }, [engine, nextCrossfadeSeconds, sleep.atSongEnd])
+    engine.configure({
+      crossfadeSeconds: sleep.atSongEnd ? 0 : nextCrossfadeSeconds,
+      matchVolume,
+    })
+  }, [engine, nextCrossfadeSeconds, sleep.atSongEnd, matchVolume])
 
   const getPlayhead = useCallback(() => engine.playhead, [engine])
   const analyser = useCallback(

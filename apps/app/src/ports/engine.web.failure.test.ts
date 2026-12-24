@@ -215,3 +215,33 @@ describe('a crossfade longer than the song it fades into', () => {
     expect(secondary.paused).toBe(false)
   })
 })
+
+describe('a crossfade with Match volume on', () => {
+  it('scales outgoing and incoming tracks by their own loudness and promotes at the incoming gain', async () => {
+    vi.useFakeTimers()
+    const { audioEngine, primary, secondary } = await engine(() => 8)
+    const loudness = new Map<number, number>([
+      [7, -10], // −6 dB
+      [8, -20], // 0 dB (unity)
+    ])
+    audioEngine.connect({ trackLoudness: id => loudness.get(id) ?? null })
+    audioEngine.configure({ crossfadeSeconds: 4, matchVolume: true })
+
+    await audioEngine.load(7)
+    expect(primary.volume).toBeCloseTo(10 ** (-6 / 20), 4)
+
+    primary.duration = 200
+    primary.currentTime = 197
+    primary.dispatchEvent(new Event('timeupdate'))
+
+    // Halfway through the 4 s fade: outgoing uses song 7's gain, incoming uses song 8's.
+    await vi.advanceTimersByTimeAsync(2_000)
+    const half = Math.SQRT1_2
+    expect(primary.volume).toBeCloseTo(half * 10 ** (-6 / 20), 2)
+    expect(secondary.volume).toBeCloseTo(half, 2)
+
+    // After handover: secondary is promoted with song 8's unity gain.
+    await vi.advanceTimersByTimeAsync(2_500)
+    expect(secondary.volume).toBeCloseTo(1, 4)
+  })
+})

@@ -57,6 +57,8 @@ describe('a job without a title', () => {
     expect(linkKindName('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe('A YouTube link')
     expect(linkKindName('https://youtu.be/dQw4w9WgXcQ')).toBe('A YouTube link')
     expect(linkKindName('https://music.163.com/#/song?id=1974443814')).toBe('A 网易云音乐 link')
+    expect(linkKindName('https://www.bilibili.com/video/BV13x41117TL')).toBe('A bilibili link')
+    expect(linkKindName('https://b23.tv/abc123')).toBe('A bilibili link')
     expect(linkKindName('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC')).toBe(
       'A Spotify link',
     )
@@ -573,6 +575,12 @@ describe('what the box holds', () => {
     expect(describePaste('https://music.163.com/#/song?id=186016')).toBe('网易云 song')
     expect(describePaste('https://music.163.com/#/artist?id=8325')).toBe('网易云 artist')
     expect(describePaste('https://163cn.tv/zZ3PjY')).toBe('网易云 link')
+    expect(describePaste('https://www.bilibili.com/video/BV13x41117TL')).toBe('bilibili video')
+    expect(describePaste('https://www.bilibili.com/audio/au1003142')).toBe('bilibili song')
+    expect(describePaste('https://space.bilibili.com/1/favlist?fid=12345')).toBe(
+      'bilibili playlist',
+    )
+    expect(describePaste('https://b23.tv/abc123')).toBe('bilibili link')
     expect(describePaste('https://open.spotify.com/album/4m2880jivSbbyEGAKfITCa')).toBe(
       'Spotify album',
     )

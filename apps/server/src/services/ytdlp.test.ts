@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createLogger } from '../logger.js'
 import {
+  asksYouTube,
   isVideoEntry,
   parseProgress,
   run,
@@ -73,6 +74,22 @@ describe('toProbedTrack', () => {
     )
     expect(track.thumbnail).toBe('https://i.ytimg.test/large.jpg')
     expect(toProbedTrack({ id: 'x', title: 'Bare' }, WATCH).thumbnail).toBeNull()
+  })
+
+  it('upgrades plain-HTTP bilibili covers to https and preserves non-YouTube URLs', () => {
+    const biliUrl = 'https://www.bilibili.com/video/BV13x41117TL'
+    const track = toProbedTrack(
+      {
+        ie_key: 'BiliBili',
+        id: 'BV13x41117TL',
+        title: 'Closer',
+        uploader: '阿滴英文',
+        thumbnail: 'http://i2.hdslb.com/bfs/archive/abc.jpg',
+      },
+      biliUrl,
+    )
+    expect(track.url).toBe(biliUrl)
+    expect(track.thumbnail).toBe('https://i2.hdslb.com/bfs/archive/abc.jpg')
   })
 })
 
@@ -147,6 +164,21 @@ describe('isVideoEntry', () => {
     expect(isVideoEntry({ url: 'https://www.youtube.com/playlist?list=PL123' })).toBe(false)
     expect(isVideoEntry({ url: 'https://www.youtube.com/channel/UC123' })).toBe(false)
     expect(isVideoEntry({ url: 'https://www.youtube.com/@yoasobi' })).toBe(false)
+  })
+
+  it('keeps bilibili video and audio entries in flat listings', () => {
+    expect(
+      isVideoEntry({ ie_key: 'BiliBili', url: 'https://www.bilibili.com/video/BV13x41117TL' }),
+    ).toBe(true)
+    expect(
+      isVideoEntry({ ie_key: 'BilibiliAudio', url: 'https://www.bilibili.com/audio/au1003142' }),
+    ).toBe(true)
+    expect(
+      isVideoEntry({
+        ie_key: 'BilibiliCollectionList',
+        url: 'https://space.bilibili.com/1/lists/2?type=season',
+      }),
+    ).toBe(false)
   })
 })
 
@@ -375,6 +407,31 @@ cat "${dir}/stdout.json"
 
     await expect(service.findAudio(VIDEO)).rejects.toBeInstanceOf(RateLimitedError)
     expect(throttle.status().ratchet).toBe(0.5)
+  })
+
+  it('does not spend or cut YouTube’s budget for bilibili, and attaches bilibili headers on findAudio', async () => {
+    const BILI = 'https://www.bilibili.com/video/BV13x41117TL'
+    expect(asksYouTube(BILI)).toBe(false)
+    expect(asksYouTube(VIDEO)).toBe(true)
+
+    fs.writeFileSync(
+      path.join(dir, 'stdout.json'),
+      'm4a\t20170301\thttps://upos-sz.bilivideo.test/audio.m4s?deadline=1800000000\n',
+    )
+    const found = await service.findAudio(BILI)
+    expect(found).toMatchObject({
+      url: 'https://upos-sz.bilivideo.test/audio.m4s?deadline=1800000000',
+      ext: 'm4a',
+      year: 2017,
+      headers: { Referer: 'https://www.bilibili.com/' },
+    })
+    expect(state.tokens).toBe(3)
+
+    // A bilibili rate-limit failure must not penalize YouTube's throttle.
+    ytDlpFailsWith('You have exceeded the rate limit. Try again later')
+    await expect(service.probe(BILI)).rejects.not.toBeInstanceOf(RateLimitedError)
+    expect(throttle.status().ratchet).toBe(1)
+    expect(throttle.status().pausedUntil).toBeNull()
   })
 })
 

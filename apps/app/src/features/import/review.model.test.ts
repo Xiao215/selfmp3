@@ -111,6 +111,15 @@ describe('reviewing a link', () => {
   it('is named after the playlist, the song, or how many links there were', () => {
     expect(reviewName(theBook())).toBe('THE BOOK')
     expect(reviewKicker(theBook())).toBe('From this link · playlist')
+    const bili = reviewFrom({
+      unread: [],
+      from: 'bilibili',
+      kind: 'single',
+      playlistTitle: null,
+      items: [item(1, { url: 'https://www.bilibili.com/video/BV13x41117TL', source: 'bilibili' })],
+    })
+    expect(reviewKicker(bili)).toBe('From bilibili · song')
+    expect(sourceWords(bili, bili.items[0]!)).toBeNull()
     const one = reviewFrom({
       unread: [],
       from: 'youtube',

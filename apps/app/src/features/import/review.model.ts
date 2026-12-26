@@ -123,6 +123,7 @@ export function sourceWords(
   const mixed = review.from === 'netease' || review.from === 'search'
   const unsure = item.source === 'youtube' && item.youtube?.match === 'unsure'
   if (item.source === 'netease') return mixed ? { words: '网易云', tone: 'quiet' } : null
+  if (item.source === 'bilibili') return mixed ? { words: 'bilibili', tone: 'quiet' } : null
   if (unsure) return { words: mixed ? 'YouTube · not sure' : 'Not sure', tone: 'warn' }
   if (!mixed) return null
   return { words: 'YouTube', tone: item.netease ? 'warn' : 'quiet' }
@@ -195,6 +196,7 @@ const PLACES = {
   youtube: 'this link',
   netease: '网易云',
   spotify: 'Spotify',
+  bilibili: 'bilibili',
   list: 'your list',
   search: 'your search',
 }

@@ -20,9 +20,10 @@ const track = {
 }
 
 describe('listening before importing', () => {
-  it('plays only what yt-dlp can find on YouTube or 网易云', () => {
+  it('plays only what yt-dlp can find on YouTube, 网易云 or bilibili', () => {
     expect(canListen({ url: track.url })).toBe(true)
     expect(canListen({ url: 'https://music.163.com/song?id=1973665667' })).toBe(true)
+    expect(canListen({ url: 'https://www.bilibili.com/video/BV13x41117TL' })).toBe(true)
     expect(canListen({ url: 'https://open.spotify.com/track/1' })).toBe(false)
     // Still being looked for on YouTube: nothing to play yet.
     expect(canListen({ url: '' })).toBe(false)
@@ -95,6 +96,10 @@ describe('listening before importing', () => {
     const netease = { ...track, url: 'https://music.163.com/song?id=1973665667' }
     expect(listenDetail({ track: netease, status: 'error' })).toBe(
       'Couldn’t play this one from 网易云',
+    )
+    const bili = { ...track, url: 'https://www.bilibili.com/video/BV13x41117TL' }
+    expect(listenDetail({ track: bili, status: 'error' })).toBe(
+      'Couldn’t play this one from bilibili',
     )
   })
 

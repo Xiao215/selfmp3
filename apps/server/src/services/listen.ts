@@ -74,7 +74,9 @@ export class ListenService {
   }
 
   #remember(trackUrl: string, found: FoundAudio): void {
-    const expire = Number(new URL(found.url).searchParams.get('expire'))
+    const params = new URL(found.url).searchParams
+    // YouTube stamps `expire`, bilibili stamps `deadline` — both Unix seconds.
+    const expire = Number(params.get('expire') ?? params.get('deadline'))
     const expiresAt =
       expire > 0 ? expire * SECOND_MS - EXPIRY_MARGIN_MS : this.#now() + DEFAULT_LIFETIME_MS
 

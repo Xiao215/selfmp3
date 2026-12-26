@@ -25,7 +25,9 @@ const REASONS: readonly (readonly [RegExp, string])[] = [
     /members[- ]only|join this channel|available to this channel'?s members/,
     'Only for the channel’s members.',
   ],
+  [/supporter-only video/, 'Only for the uploader’s supporters on bilibili.'],
   [/confirm your age|age[- ]restricted|inappropriate for some users/, 'Age-restricted on YouTube.'],
+  [/private (?:favorites list|playlist)/, 'This playlist is private.'],
   [/private video|video is private/, 'This video is private.'],
   [
     /not (?:made this video )?available in your country|blocked it in your country|geo[- ]?restrict|not available in your region/,

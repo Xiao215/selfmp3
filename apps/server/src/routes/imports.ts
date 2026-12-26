@@ -8,6 +8,7 @@ import {
   AlreadyHaveRequestSchema,
   BooleanQuerySchema,
   ImportFindRequestSchema,
+  isBilibiliUrl,
   isNeteaseUrl,
   isYouTubeUrl,
   ImportEnqueueSchema,
@@ -131,8 +132,8 @@ export function importRoutes(container: Container): Router {
     const playlistId = playlist?.id ?? null
     /*
      * A device that asked downloads the YouTube songs itself
-     * (docs/features/client-download.md); a 网易云 one is still the server's,
-     * since the device only knows how to ask YouTube.
+     * (docs/features/client-download.md); a 网易云 or bilibili one is still the
+     * server's, since the device only knows how to ask YouTube.
      */
     const fetcherFor = (item: ImportEnqueueItem) =>
       isYouTubeUrl(item.url) ? ('device' as const) : ('server' as const)
@@ -211,14 +212,15 @@ export function importRoutes(container: Container): Router {
 
   /**
    * The colour of a review song's cover, for the row playing it
-   * (services/previewCoverTone.ts). Only a cover from YouTube's or 网易云's
-   * picture hosts is fetched: a link anywhere else is refused before anything is asked.
+   * (services/previewCoverTone.ts). Only a cover from YouTube's, 网易云's or
+   * bilibili's picture hosts is fetched: a link anywhere else is refused before
+   * anything is asked.
    */
   router.get(
     '/import/cover-tone',
     route({ query: CoverToneQuery }, async ({ query }): Promise<ImportCoverTone> => {
       if (!isCoverUrl(query.url))
-        throw HttpError.badRequest('only a cover from YouTube or 网易云 can be read')
+        throw HttpError.badRequest('only a cover from YouTube, 网易云 or bilibili can be read')
       return { tone: await container.previewCoverTones.tone(query.url) }
     }),
   )
@@ -231,9 +233,15 @@ export function importRoutes(container: Container): Router {
   router.get(
     '/import/listen',
     route({ query: ListenQuery }, async ({ query, req, res }) => {
-      if (!isYouTubeUrl(query.url) && !isNeteaseUrl(query.url)) {
-        throw HttpError.badRequest('only YouTube and 网易云 links can be played')
+      if (!isYouTubeUrl(query.url) && !isNeteaseUrl(query.url) && !isBilibiliUrl(query.url)) {
+        throw HttpError.badRequest('only YouTube, 网易云 and bilibili links can be played')
       }
+
+      const trackUrl = isBilibiliUrl(query.url)
+        ? await container.bilibili.resolveUrl(query.url).catch((error: unknown) => {
+            throw HttpError.unprocessable(messageOf(error))
+          })
+        : query.url
 
       const controller = abortOnClose(res)
 
@@ -244,11 +252,11 @@ export function importRoutes(container: Container): Router {
       // asked, whole.
       const asked = relayedRange(req.headers.range) ?? undefined
       const open = async (): Promise<Response> => {
-        const source = await container.listen.source(query.url).catch((error: unknown) => {
+        const source = await container.listen.source(trackUrl).catch((error: unknown) => {
           throw HttpError.unprocessable(messageOf(error))
         })
         return fetch(source.url, {
-          headers: { Range: asked ?? 'bytes=0-' },
+          headers: { ...source.headers, Range: asked ?? 'bytes=0-' },
           signal: controller.signal,
         })
       }
@@ -260,7 +268,7 @@ export function importRoutes(container: Container): Router {
           // Let go of the refused answer's connection rather than leave it to
           // the garbage collector.
           await upstream.body?.cancel()
-          container.listen.forget(query.url)
+          container.listen.forget(trackUrl)
           upstream = await open()
         }
       } catch (error) {

@@ -588,6 +588,7 @@ const SOURCES = {
   'youtube-music': 'YouTube Music',
   netease: '网易云音乐',
   spotify: 'Spotify, found on YouTube',
+  bilibili: 'bilibili',
   other: 'Other links',
 }
 const STEPS = {

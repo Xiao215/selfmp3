@@ -1,5 +1,6 @@
 import {
   artistOr,
+  isBilibiliUrl,
   isNeteaseUrl,
   isYouTubeUrl,
   type CoverTone,
@@ -95,9 +96,9 @@ export interface Listening {
   readonly tone: CoverTone | null
 }
 
-/** The server streams what yt-dlp finds on YouTube or 网易云; a song still being looked for has nothing yet. */
+/** The server streams what yt-dlp finds on YouTube, 网易云 or bilibili; a song still being looked for has nothing yet. */
 export const canListen = (item: Pick<ImportPreviewItem, 'url'>): boolean =>
-  isYouTubeUrl(item.url) || isNeteaseUrl(item.url)
+  isYouTubeUrl(item.url) || isNeteaseUrl(item.url) || isBilibiliUrl(item.url)
 
 /** A new preview, before the audio has said anything; `tone` when its cover's colour is already known. */
 export const startListening = (track: ListenTrack, tone: CoverTone | null = null): Listening => ({
@@ -142,7 +143,12 @@ export function listenLabel(title: string, status: ListenStatus | null): string 
 /** The bar's second line: the artist, or why it would not play, from where it streams. */
 export function listenDetail(listening: Pick<Listening, 'track' | 'status'>): string {
   if (listening.status !== 'error') return artistOr(listening.track.artist)
-  return `Couldn’t play this one from ${isNeteaseUrl(listening.track.url) ? '网易云' : 'YouTube'}`
+  const place = isNeteaseUrl(listening.track.url)
+    ? '网易云'
+    : isBilibiliUrl(listening.track.url)
+      ? 'bilibili'
+      : 'YouTube'
+  return `Couldn’t play this one from ${place}`
 }
 
 /**

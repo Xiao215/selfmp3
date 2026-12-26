@@ -48,7 +48,14 @@ export const UsageReportSchema = z.object({
 export type UsageReport = z.infer<typeof UsageReportSchema>
 
 /** Where an import came from, as its address says. */
-export const IMPORT_ORIGINS = ['youtube', 'youtube-music', 'netease', 'spotify', 'other'] as const
+export const IMPORT_ORIGINS = [
+  'youtube',
+  'youtube-music',
+  'netease',
+  'spotify',
+  'bilibili',
+  'other',
+] as const
 export type ImportOrigin = (typeof IMPORT_ORIGINS)[number]
 
 /** Why an import failed, in groups a person can act on. */

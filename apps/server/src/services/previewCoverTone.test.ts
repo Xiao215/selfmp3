@@ -40,6 +40,9 @@ describe('isCoverUrl', () => {
   it('takes a cover from where YouTube keeps them, over https, and nothing else', () => {
     expect(isCoverUrl(COVER)).toBe(true)
     expect(isCoverUrl('https://i.ytimg.com/vi/x/hqdefault.jpg')).toBe(true)
+    expect(isCoverUrl('https://i2.hdslb.com/bfs/archive/abc.jpg')).toBe(true)
+    expect(isCoverUrl('https://archive.biliimg.com/bfs/archive/abc.jpg')).toBe(true)
+    expect(isCoverUrl('http://i2.hdslb.com/bfs/archive/abc.jpg')).toBe(false)
     expect(isCoverUrl('http://i.ytimg.com/vi/x/hqdefault.jpg')).toBe(false)
     expect(isCoverUrl('https://ytimg.com.evil.test/x.jpg')).toBe(false)
     expect(isCoverUrl('https://localhost:4600/api/health')).toBe(false)

@@ -1,6 +1,7 @@
 import {
   extractUrls,
   freshState,
+  isBilibiliUrl,
   isNeteaseUrl,
   isRateLimited,
   musicCredits,
@@ -59,7 +60,7 @@ export function singleVideo(text: string): string | null {
   const urls = extractUrls(text)
   const url = urls[0]
   if (urls.length !== 1 || url === undefined) return null
-  if (isNeteaseUrl(url) || spotifyLink(url)) return null
+  if (isNeteaseUrl(url) || isBilibiliUrl(url) || spotifyLink(url)) return null
   if (youtubeMusicSearch(url) || youtubeMusicAlbum(url) || youtubePlaylistId(url)) return null
   if (youtubeChannel(url)) return null
   const id = youtubeVideoId(url)

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bilibiliAudioUrl,
+  bilibiliLink,
+  bilibiliVideoUrl,
   extractUrls,
+  isBilibiliUrl,
   isNeteaseUrl,
   isYouTubeUrl,
   linkIdentity,
@@ -214,6 +218,76 @@ describe('neteaseLink', () => {
   })
 })
 
+describe('bilibiliLink', () => {
+  it('reads videos, parts, audio tracks, audio albums and lists across bilibili hosts', () => {
+    expect(bilibiliLink('https://www.bilibili.com/video/BV13x41117TL/?spm_id_from=333')).toEqual({
+      kind: 'video',
+      id: 'BV13x41117TL',
+    })
+    expect(bilibiliLink('https://m.bilibili.com/video/bv13x41117TL?p=3')).toEqual({
+      kind: 'video',
+      id: 'BV13x41117TL',
+      page: 3,
+    })
+    expect(bilibiliLink('https://www.bilibili.com/video/AV1074402')).toEqual({
+      kind: 'video',
+      id: 'av1074402',
+    })
+    expect(bilibiliLink('https://b23.tv/BV13x41117TL?p=2')).toEqual({
+      kind: 'video',
+      id: 'BV13x41117TL',
+      page: 2,
+    })
+    expect(bilibiliLink('https://www.bilibili.com/audio/au1003142')).toEqual({
+      kind: 'audio',
+      id: '1003142',
+    })
+    expect(bilibiliLink('https://www.bilibili.com/audio/am10624')).toEqual({
+      kind: 'audio-album',
+      id: '10624',
+    })
+    expect(bilibiliLink('https://space.bilibili.com/84912/favlist?fid=1103407912')).toEqual({
+      kind: 'favlist',
+      id: '1103407912',
+    })
+    expect(bilibiliLink('https://www.bilibili.com/medialist/detail/ml1103407912')).toEqual({
+      kind: 'favlist',
+      id: '1103407912',
+    })
+    expect(bilibiliLink('https://space.bilibili.com/12345/lists/67890?type=season')).toEqual({
+      kind: 'collection',
+      mid: '12345',
+      id: '67890',
+    })
+    expect(bilibiliLink('https://space.bilibili.com/12345/lists/67890?type=series')).toEqual({
+      kind: 'series',
+      mid: '12345',
+      id: '67890',
+    })
+    expect(bilibiliLink('https://www.bilibili.com/list/watchlater')).toEqual({
+      kind: 'playlist',
+      id: 'watchlater',
+    })
+  })
+
+  it('recognises bilibili hosts including short links, and rejects live and spoofed hosts', () => {
+    expect(isBilibiliUrl('https://b23.tv/abc123')).toBe(true)
+    expect(isBilibiliUrl('https://m.bilibili.com/video/BV13x41117TL')).toBe(true)
+    expect(isBilibiliUrl('https://space.bilibili.com/12345/video')).toBe(true)
+    expect(isBilibiliUrl('https://live.bilibili.com/12345')).toBe(false)
+    expect(isBilibiliUrl('https://bilibili.com.evil.example/video/BV13x41117TL')).toBe(false)
+    expect(bilibiliLink('https://b23.tv/abc123')).toBeNull()
+  })
+
+  it('formats canonical video and audio links', () => {
+    expect(bilibiliVideoUrl('BV13x41117TL')).toBe('https://www.bilibili.com/video/BV13x41117TL')
+    expect(bilibiliVideoUrl('BV13x41117TL', 2)).toBe(
+      'https://www.bilibili.com/video/BV13x41117TL?p=2',
+    )
+    expect(bilibiliAudioUrl('1003142')).toBe('https://www.bilibili.com/audio/au1003142')
+  })
+})
+
 describe('spotifyLink', () => {
   it('finds a playlist, album or track in the common link shapes', () => {
     expect(spotifyLink('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc')).toEqual({
@@ -261,6 +335,20 @@ describe('linkIdentity', () => {
       'https://y.music.163.com/m/song?id=186016&userid=7',
     ]
     expect(new Set(forms.map(linkIdentity))).toEqual(new Set(['ne:186016']))
+  })
+
+  it('sees one bilibili video behind its spellings and keeps multi-part pages distinct', () => {
+    const forms = [
+      'https://www.bilibili.com/video/BV13x41117TL',
+      'https://m.bilibili.com/video/BV13x41117TL/?spm_id_from=333',
+      'https://b23.tv/BV13x41117TL',
+      'https://www.bilibili.com/video/BV13x41117TL?p=1',
+    ]
+    expect(new Set(forms.map(linkIdentity))).toEqual(new Set(['bili:BV13x41117TL']))
+    expect(linkIdentity('https://www.bilibili.com/video/BV13x41117TL?p=2')).toBe(
+      'bili:BV13x41117TL:p2',
+    )
+    expect(linkIdentity('https://www.bilibili.com/audio/au1003142')).toBe('bili:au1003142')
   })
 
   it('strips the noise a share button adds to anything else, wherever it sits', () => {

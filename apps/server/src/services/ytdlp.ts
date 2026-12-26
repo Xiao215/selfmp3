@@ -3,6 +3,7 @@ import fsp from 'node:fs/promises'
 import { constants as fsConstants } from 'node:fs'
 import {
   DAY_MS,
+  isBilibiliUrl,
   isNeteaseUrl,
   isYouTubeUrl,
   LIVE_STREAM_REFUSAL,
@@ -12,6 +13,8 @@ import {
   type YtDlpJson,
 } from '@selfmp3/shared'
 import type { Logger } from '../logger.js'
+import { BILIBILI_REFERER } from './bilibili.js'
+import { BROWSER_USER_AGENT } from './fetching.js'
 import { cookieArgs, explainCookieError, type YtCookieSettings } from './ytCookies.js'
 import { isRateLimited, PERSON_MAY_BORROW, youtubeAddressOf } from '@selfmp3/shared'
 import { RateLimitedError, type YtThrottleService } from './ytThrottle.js'
@@ -269,40 +272,45 @@ export interface FoundAudio {
   readonly ext: string
   /** The year a download writes into the file's tags, or null when it writes none. */
   readonly year: number | null
+  /** Upstream request headers required to fetch `url` (e.g. bilibili's Referer). */
+  readonly headers?: Readonly<Record<string, string>>
 }
 
+const TRACK_IE_KEYS = new Set(['Youtube', 'BiliBili', 'BilibiliAudio'])
+
 /**
- * Whether one entry of a flat listing is a video.
+ * Whether one entry of a flat listing is a video or audio track.
  *
  * A search page, or an artist's, lists albums, playlists and channels beside
  * the songs: `YoutubeTab` entries at a `/browse/`, `/playlist` or channel
  * address, with no title of their own. Read as a track, one of those was
  * downloaded as a whole album into a single file — yt-dlp resumed the file for
- * each song and YouTube answered 416 — so only videos count.
+ * each song and YouTube answered 416 — so only tracks count.
  */
 export function isVideoEntry(entry: { ie_key?: string; url?: string }): boolean {
-  if (entry.ie_key !== undefined && entry.ie_key !== 'Youtube') return false
+  if (entry.ie_key !== undefined && !TRACK_IE_KEYS.has(entry.ie_key)) return false
   return !/\/(browse\/|playlist\?|channel\/|c\/|user\/|@)/.test(entry.url ?? '')
 }
 
 /**
  * Whether a link is a request to YouTube, and so spends its budget
- * (ytThrottle.ts). A 网易云 song is yt-dlp asking 网易云, which YouTube never
- * hears about: pacing it would only make it wait behind YouTube's turns.
+ * (ytThrottle.ts). A 网易云 or bilibili song is yt-dlp asking that site, which
+ * YouTube never hears about: pacing it would only make it wait behind
+ * YouTube's turns.
  */
 export function asksYouTube(url: string): boolean {
-  return !isNeteaseUrl(url)
+  return isYouTubeUrl(url)
 }
 
 /**
- * Refuse a link to anywhere but YouTube or 网易云 before yt-dlp is run on it.
- * Its generic extractor fetches any page it is given — this server's own
- * health check, or an address only the tailnet reaches — so a link pasted
- * into Import must not choose where the server goes.
+ * Refuse a link to anywhere but YouTube, 网易云 or bilibili before yt-dlp is
+ * run on it. Its generic extractor fetches any page it is given — this
+ * server's own health check, or an address only the tailnet reaches — so a
+ * link pasted into Import must not choose where the server goes.
  */
 function onlyMusicSites(url: string): void {
-  if (!isYouTubeUrl(url) && !isNeteaseUrl(url)) {
-    throw new Error('only YouTube and 网易云音乐 links can be read')
+  if (!isYouTubeUrl(url) && !isNeteaseUrl(url) && !isBilibiliUrl(url)) {
+    throw new Error('only YouTube, 网易云音乐 and bilibili links can be read')
   }
 }
 
@@ -432,10 +440,12 @@ export class YtDlpService {
    * while previewing a track or pasting a link counts the same as one met by
    * the download queue: YouTube does not care which of them asked.
    */
-  #failure(raw: string): Error {
+  #failure(url: string, raw: string): Error {
     // yt-dlp's own words ride along as the cause, for the log: the app's row
     // says the reason in a few plain words, and whoever runs the server reads both.
-    if (!isRateLimited(raw)) return new Error(this.#explain(raw), { cause: raw })
+    if (!asksYouTube(url) || !isRateLimited(raw)) {
+      return new Error(this.#explain(raw), { cause: raw })
+    }
     this.#throttle.penalize()
     this.#logger.warn('YouTube is rate-limiting this address; pausing requests', { raw })
     return new RateLimitedError(this.#explain(raw))
@@ -504,7 +514,7 @@ export class YtDlpService {
     )
 
     if (result.code !== 0) {
-      throw this.#failure(summarizeError(result.stderr, 'could not read that link'))
+      throw this.#failure(url, summarizeError(result.stderr, 'could not read that link'))
     }
 
     let parsed: YtDlpJson
@@ -570,7 +580,7 @@ export class YtDlpService {
       { timeoutMs: FIND_AUDIO_TIMEOUT_MS, ...(signal ? { signal } : {}) },
     )
     if (result.code !== 0) {
-      throw this.#failure(summarizeError(result.stderr, 'could not read that link'))
+      throw this.#failure(url, summarizeError(result.stderr, 'could not read that link'))
     }
     const found = result.stdout
       .split('\n')
@@ -580,7 +590,15 @@ export class YtDlpService {
     const [ext = '', date = '', link = ''] = found
     this.#noteLink(link)
     const year = /^\d{4}/.exec(date)?.[0]
-    return { url: link, ext: ext || 'm4a', year: year ? Number(year) : null }
+    const headers = isBilibiliUrl(url)
+      ? { Referer: BILIBILI_REFERER, 'User-Agent': BROWSER_USER_AGENT }
+      : undefined
+    return {
+      url: link,
+      ext: ext || 'm4a',
+      year: year ? Number(year) : null,
+      ...(headers ? { headers } : {}),
+    }
   }
 
   /**
@@ -648,7 +666,10 @@ export class YtDlpService {
     if (result.timedOut) throw new Error('download timed out')
     if (result.code === REJECTED) throw new Error(LIVE_STREAM_REFUSAL)
     if (result.code !== 0) {
-      throw this.#failure(summarizeError(result.stderr + result.stdout, 'download failed'))
+      throw this.#failure(
+        input.url,
+        summarizeError(result.stderr + result.stdout, 'download failed'),
+      )
     }
 
     this.#logger.debug('download finished', { url: input.url })

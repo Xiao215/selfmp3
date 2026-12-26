@@ -1,8 +1,10 @@
 import {
+  bilibiliLink,
   clamp01,
   formatDuration,
   extractUrls,
   fromSqliteTime,
+  isBilibiliUrl,
   isNeteaseUrl,
   isYouTubeUrl,
   linklessLines,
@@ -69,6 +71,7 @@ export function jobSubtitle(
 export function linkKindName(url: string): string {
   if (isYouTubeUrl(url)) return 'A YouTube link'
   if (isNeteaseUrl(url)) return 'A 网易云音乐 link'
+  if (isBilibiliUrl(url)) return 'A bilibili link'
   if (/(^|\.)spotify\.(com|link)$/.test(hostOf(url) ?? '')) return 'A Spotify link'
   return 'A link'
 }
@@ -236,6 +239,7 @@ export function chooseSource(review: Review, index: number, source: ImportSource
     if (!item.netease?.free) return review
     return replaceItem(review, index, { ...item, source, url: item.netease.url })
   }
+  if (source !== 'youtube') return review
   const found = item.youtube?.url ?? null
   return replaceItem(review, index, {
     ...item,
@@ -357,6 +361,13 @@ function describeLinks(urls: readonly string[]): string {
   const netease = neteaseLink(url)
   if (netease) return `网易云 ${NETEASE_KINDS[netease.kind]}`
   if (isNeteaseUrl(url)) return '网易云 link'
+  const bilibili = bilibiliLink(url)
+  if (bilibili) {
+    if (bilibili.kind === 'video') return 'bilibili video'
+    if (bilibili.kind === 'audio') return 'bilibili song'
+    return 'bilibili playlist'
+  }
+  if (isBilibiliUrl(url)) return 'bilibili link'
   const spotify = spotifyLink(url)
   if (spotify) return `Spotify ${SPOTIFY_KINDS[spotify.kind]}`
   if (youtubeMusicSearch(url)) return 'YouTube Music search'

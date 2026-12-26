@@ -13,6 +13,7 @@ import {
 } from './importPreview.js'
 import type { NeteaseList } from './netease.js'
 import type { SpotifyList } from './spotify.js'
+import type { BilibiliProbed } from './bilibili.js'
 import type { ProbedTrack } from './ytdlp.js'
 import type { ArtistSongs } from './youtubeMusicArtist.js'
 import type { SongList } from './youtubeMusicLists.js'
@@ -106,6 +107,8 @@ function previewDeps(options: {
   netease?: NeteaseList
   /** What Spotify lists for any link it reads. */
   spotify?: SpotifyList
+  /** What bilibili's API answers for a link, or null to fall back to yt-dlp. */
+  bilibili?: { resolvedUrl?: string; probed: BilibiliProbed | null }
 }) {
   const probed: string[] = []
   const deps = {
@@ -141,6 +144,13 @@ function previewDeps(options: {
         options.spotify
           ? Promise.resolve(options.spotify)
           : Promise.reject(new Error('Could not read that from Spotify')),
+    },
+    bilibili: {
+      probe: (url: string) =>
+        Promise.resolve({
+          resolvedUrl: options.bilibili?.resolvedUrl ?? url,
+          probed: options.bilibili?.probed ?? null,
+        }),
     },
   }
   return { deps: deps as unknown as Parameters<typeof buildImportPreview>[0], probed }
@@ -471,6 +481,52 @@ describe('buildImportPreview with a 网易云 link', () => {
     await expect(buildImportPreview(deps, 'https://163cn.tv/gone')).rejects.toThrow(/Share button/)
     const { deps: silent } = previewDeps({})
     await expect(buildImportPreview(silent, chart)).rejects.toThrow(/did not answer/)
+  })
+})
+
+describe('buildImportPreview with a bilibili link', () => {
+  const video = 'https://www.bilibili.com/video/BV13x41117TL'
+
+  it('reads bilibili tracks from the bilibili service without asking yt-dlp', async () => {
+    const { deps, probed } = previewDeps({
+      bilibili: {
+        probed: {
+          kind: 'single',
+          playlistTitle: null,
+          tracks: [
+            {
+              url: video,
+              title: 'Closer',
+              artist: '阿滴英文',
+              album: '',
+              duration: 554,
+              thumbnail: 'https://i2.hdslb.com/bfs/archive/a.jpg',
+            },
+          ],
+        },
+      },
+    })
+    const preview = await buildImportPreview(deps, `【英文歌】 ${video}`)
+    expect(probed).toEqual([])
+    expect(preview).toMatchObject({ kind: 'single', from: 'bilibili' })
+    expect(preview.items[0]).toMatchObject({
+      url: video,
+      source: 'bilibili',
+      netease: null,
+      youtube: null,
+    })
+  })
+
+  it('falls back to yt-dlp on the resolved URL when bilibili API returns null', async () => {
+    const collection = 'https://space.bilibili.com/12345/lists/67890?type=season'
+    const { deps, probed } = previewDeps({
+      bilibili: { resolvedUrl: collection, probed: null },
+      playlists: { [collection]: [track(video, 'Song from collection')] },
+    })
+    const preview = await buildImportPreview(deps, 'https://b23.tv/short')
+    expect(probed).toEqual([collection])
+    expect(preview).toMatchObject({ kind: 'playlist', from: 'bilibili' })
+    expect(preview.items[0]).toMatchObject({ source: 'bilibili', title: 'Song from collection' })
   })
 })
 

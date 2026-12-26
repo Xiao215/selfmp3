@@ -24,7 +24,7 @@ describe('import routes', () => {
   const errorOf = async (response: Response): Promise<string> =>
     ErrorBodySchema.parse(await response.json()).error
 
-  it('plays only a YouTube or 网易云 link, and looks nothing up for another', async () => {
+  it('plays only a YouTube, 网易云 or bilibili link, and looks nothing up for another', async () => {
     const source = vi.spyOn(container.listen, 'source')
     try {
       for (const url of [
@@ -37,7 +37,9 @@ describe('import routes', () => {
           `/api/import/listen?url=${encodeURIComponent(url)}`,
         )
         expect(response.status, url).toBe(400)
-        expect(await errorOf(response)).toBe('only YouTube and 网易云 links can be played')
+        expect(await errorOf(response)).toBe(
+          'only YouTube, 网易云 and bilibili links can be played',
+        )
       }
       expect(source).not.toHaveBeenCalled()
     } finally {

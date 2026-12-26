@@ -86,6 +86,31 @@ describe('ListenService', () => {
     expect(ytdlp.runs).toBe(2)
   })
 
+  it('reads bilibili’s deadline parameter as expiry too', async () => {
+    let now = 1_000_000
+    let runs = 0
+    const listen = new ListenService(
+      {
+        findAudio: () => {
+          runs++
+          return Promise.resolve({
+            url: `https://upos.bilivideo.test/a.m4s?deadline=4000&n=${runs}`,
+            ext: 'm4a',
+            year: null,
+          })
+        },
+      },
+      () => now,
+    )
+    await listen.source('https://www.bilibili.com/video/BV13x41117TL')
+    now = 4_000_000 - 11 * 60_000
+    await listen.source('https://www.bilibili.com/video/BV13x41117TL')
+    expect(runs).toBe(1)
+    now = 4_000_000 - 9 * 60_000
+    await listen.source('https://www.bilibili.com/video/BV13x41117TL')
+    expect(runs).toBe(2)
+  })
+
   it('looks up afresh once a link is forgotten', async () => {
     const ytdlp = fakeYtDlp(4_000)
     const listen = new ListenService(ytdlp, () => 1_000_000)

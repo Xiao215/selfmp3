@@ -558,7 +558,7 @@ export function ImportScreen({
             text: 'Search for a song, or paste a link',
             sub: wide
               ? 'A playlist link brings every song in it. The browser extension sends links here too.'
-              : 'A playlist link brings every song in it. You can also share a link to self.mp3 from YouTube or 网易云音乐.',
+              : 'A playlist link brings every song in it. You can also share a link to self.mp3 from YouTube, 网易云音乐 or bilibili.',
           },
         ]}
       />
@@ -571,7 +571,7 @@ export function ImportScreen({
 }
 
 /** Where songs can come from, under the box. */
-const SOURCES = ['YouTube', '网易云音乐', 'Spotify', 'a list of names'] as const
+const SOURCES = ['YouTube', '网易云音乐', 'bilibili', 'Spotify', 'a list of names'] as const
 
 /**
  * One line of room, its padding included, before the box starts growing with

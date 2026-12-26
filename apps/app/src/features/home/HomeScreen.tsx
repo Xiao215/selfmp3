@@ -306,7 +306,7 @@ function FirstSong({ onPress }: { onPress: () => void }): ReactNode {
         <Text style={styles.greetingDot}>.</Text>
       </Text>
       <Text style={styles.firstLine}>
-        Paste a link from YouTube, 网易云音乐 or Spotify, or search for a song.
+        Paste a link from YouTube, 网易云音乐, bilibili or Spotify, or search for a song.
       </Text>
       <View style={styles.firstAction}>
         <Button

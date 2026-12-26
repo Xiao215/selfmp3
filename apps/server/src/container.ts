@@ -25,6 +25,7 @@ import { SpellingService } from './services/spellings.js'
 import { YouTubeMusicLists } from './services/youtubeMusicLists.js'
 import { NeteaseMusic } from './services/netease.js'
 import { SpotifyLists } from './services/spotify.js'
+import { BilibiliService } from './services/bilibili.js'
 import { YouTubeMatcher } from './services/youtubeMatch.js'
 import { ListenService } from './services/listen.js'
 import { CoverService } from './services/covers.js'
@@ -117,6 +118,7 @@ export interface Container {
   readonly youtubeMusicLists: YouTubeMusicLists
   readonly netease: NeteaseMusic
   readonly spotify: SpotifyLists
+  readonly bilibili: BilibiliService
   readonly youtubeMatcher: YouTubeMatcher
   readonly listen: ListenService
   /** The colour of a review song's cover, read on request (services/previewCoverTone.ts). */
@@ -430,6 +432,7 @@ export function createContainer(configured: Config, options: ContainerOptions = 
   const ytdlp = new YtDlpService(logger, () => settings.get(), throttle)
   const youtubeMusicLists = new YouTubeMusicLists(logger)
   const spotify = new SpotifyLists(logger)
+  const bilibili = new BilibiliService(logger)
   const youtubeMatcher = new YouTubeMatcher({
     lists: youtubeMusicLists,
     otherNames: artist => names.artistNamed(artistKey(artist))?.names ?? [],
@@ -479,6 +482,7 @@ export function createContainer(configured: Config, options: ContainerOptions = 
           youtubeMusicLists,
           netease,
           spotify,
+          bilibili,
           youtubeMatcher,
         },
         url,
@@ -643,6 +647,7 @@ export function createContainer(configured: Config, options: ContainerOptions = 
     youtubeMusicLists,
     netease,
     spotify,
+    bilibili,
     youtubeMatcher,
     listen,
     previewCoverTones,

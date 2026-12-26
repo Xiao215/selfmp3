@@ -130,6 +130,8 @@ describe('reading an import', () => {
     expect(sourceOf('https://music.youtube.com/watch?v=abc')).toBe('youtube-music')
     expect(sourceOf('https://y.music.163.com/m/song?id=1')).toBe('netease')
     expect(sourceOf('https://open.spotify.com/track/1')).toBe('spotify')
+    expect(sourceOf('https://www.bilibili.com/video/BV13x41117TL')).toBe('bilibili')
+    expect(sourceOf('https://b23.tv/abc123')).toBe('bilibili')
     expect(sourceOf('https://example.com/a.mp3')).toBe('other')
     expect(sourceOf('not a url')).toBe('other')
   })

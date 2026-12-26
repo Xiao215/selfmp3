@@ -65,7 +65,7 @@ export const ImportJobSchema = z.object({
 export type ImportJob = z.infer<typeof ImportJobSchema>
 
 /** Where a song's audio is downloaded from. */
-export const ImportSourceSchema = z.enum(['youtube', 'netease'])
+export const ImportSourceSchema = z.enum(['youtube', 'netease', 'bilibili'])
 export type ImportSource = z.infer<typeof ImportSourceSchema>
 
 /**
@@ -115,7 +115,7 @@ export const ImportPreviewItemSchema = z.object({
    * refused as a duplicate.
    */
   inQueue: z.boolean(),
-  /** Where `url` downloads from: YouTube, or 网易云音乐 (docs/features/import-sources.md). */
+  /** Where `url` downloads from: YouTube, 网易云音乐 or bilibili (docs/features/import-sources.md). */
   source: ImportSourceSchema,
   /**
    * The song on 网易云 when the list came from there. `free` is whether 网易云
@@ -151,7 +151,14 @@ export type ImportPreviewItem = z.infer<typeof ImportPreviewItemSchema>
  * the review — or a search typed into Import's box, whose songs come from
  * YouTube Music and 网易云 both.
  */
-export const ImportFromSchema = z.enum(['youtube', 'netease', 'spotify', 'list', 'search'])
+export const ImportFromSchema = z.enum([
+  'youtube',
+  'netease',
+  'spotify',
+  'bilibili',
+  'list',
+  'search',
+])
 export type ImportFrom = z.infer<typeof ImportFromSchema>
 
 /** A link of several pasted that could not be read, and why, in words: the others are still offered. */

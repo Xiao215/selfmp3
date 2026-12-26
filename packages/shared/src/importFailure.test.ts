@@ -27,6 +27,12 @@ describe('importFailure', () => {
     expect(importFailure('could not work out a title for this track')).toBe(
       'Couldn’t find this song.',
     )
+    expect(importFailure('[BiliBili] 1jL41167ZG: This is a supporter-only video: 充电专属')).toBe(
+      'Only for the uploader’s supporters on bilibili.',
+    )
+    expect(importFailure('[BilibiliFavoritesList] 123: This is a private favorites list.')).toBe(
+      'This playlist is private.',
+    )
   })
 
   it('says the server’s own advice in plain words, leaving the advice to the server', () => {

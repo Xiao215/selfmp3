@@ -288,6 +288,9 @@ export function sourceOf(url: string): ImportOrigin {
   if (host === 'spotify.com' || host.endsWith('.spotify.com') || host === 'spotify.link') {
     return 'spotify'
   }
+  if (host === 'bilibili.com' || host.endsWith('.bilibili.com') || host === 'b23.tv') {
+    return 'bilibili'
+  }
   return 'other'
 }
 

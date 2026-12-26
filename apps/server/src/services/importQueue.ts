@@ -8,6 +8,7 @@ import { z } from 'zod'
 import {
   fromSqliteTime,
   messageOf,
+  isNeteaseUrl,
   isSquareCoverUrl,
   musicCredits,
   releaseOf,
@@ -751,7 +752,7 @@ export class ImportQueueService {
   ): Promise<boolean> {
     try {
       const response = await fetch(found.url, {
-        headers: { Range: 'bytes=0-' },
+        headers: { ...found.headers, Range: 'bytes=0-' },
         signal: AbortSignal.any([options.signal, AbortSignal.timeout(FETCH_FOUND_TIMEOUT_MS)]),
       })
       if (!response.ok || !response.body) {
@@ -1108,7 +1109,7 @@ export class ImportQueueService {
    * worse than a failure that says so.
    */
   async #wholeSong(url: string, file: string, expected: number): Promise<void> {
-    if (asksYouTube(url) || expected < PREVIEW_CHECK_FROM_S) return
+    if (!isNeteaseUrl(url) || expected < PREVIEW_CHECK_FROM_S) return
     const length = await this.#ytdlp.probeDuration(file)
     if (length > 0 && length < expected * WHOLE_SONG_SHARE) {
       throw new Error(

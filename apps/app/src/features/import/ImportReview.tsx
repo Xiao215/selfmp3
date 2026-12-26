@@ -93,7 +93,7 @@ export function ImportReview({
   const enqueue = useImportEnqueue(page, () => leave({ imported: true }))
 
   // A From column only for a list whose songs come from more than where they were linked.
-  const showFrom = review !== null && review.from !== 'youtube'
+  const showFrom = review !== null && review.from !== 'youtube' && review.from !== 'bilibili'
   const { rows, open, closeRow } = useReviewRows({
     draft: key,
     list: 'review',

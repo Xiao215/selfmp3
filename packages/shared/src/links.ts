@@ -262,6 +262,145 @@ export function neteaseAlbumUrl(id: string): string {
   return `https://music.163.com/album?id=${id}`
 }
 
+// --- bilibili ----------------------------------------------------------------
+
+/**
+ * What a bilibili link opens: one video (or a part `?p=N` of a multi-part
+ * video), an audio track (`au…`), an audio album (`am…`), a favorites list,
+ * a collection, a series, or a medialist playlist.
+ */
+export type BilibiliLink =
+  | { readonly kind: 'video'; readonly id: string; readonly page?: number }
+  | { readonly kind: 'audio'; readonly id: string }
+  | { readonly kind: 'audio-album'; readonly id: string }
+  | { readonly kind: 'favlist'; readonly id: string }
+  | { readonly kind: 'collection'; readonly mid: string; readonly id: string }
+  | { readonly kind: 'series'; readonly mid: string; readonly id: string }
+  | { readonly kind: 'playlist'; readonly id: string }
+
+const BILIBILI_HOSTS = new Set(['bilibili.com', 'm.bilibili.com', 'space.bilibili.com'])
+
+/**
+ * True for a link to bilibili itself — desktop, mobile, space, or its short
+ * form (`b23.tv`). Live rooms (`live.bilibili.com`) are excluded.
+ */
+export function isBilibiliUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
+    return BILIBILI_HOSTS.has(host) || host === 'b23.tv'
+  } catch {
+    return false
+  }
+}
+
+const BILI_VIDEO_ID = /^(BV[A-Za-z0-9]{10}|av\d{1,15})$/i
+
+/** Normalise a bilibili video id's prefix: `BV` uppercase (body is case-sensitive), `av` lowercase. */
+function normalizeBiliVideoId(raw: string): string | null {
+  if (!BILI_VIDEO_ID.test(raw)) return null
+  return raw.slice(0, 2).toLowerCase() === 'bv' ? `BV${raw.slice(2)}` : raw.toLowerCase()
+}
+
+function positivePage(raw: string | null): number | undefined {
+  if (!raw || !/^\d+$/.test(raw)) return undefined
+  const value = Number(raw)
+  return Number.isSafeInteger(value) && value >= 1 ? value : undefined
+}
+
+/**
+ * What a bilibili link opens, in any of its desktop, mobile or space spellings,
+ * or null. A short `b23.tv/<code >` link that does not carry a BV/av id names
+ * nothing until the server follows its redirect.
+ */
+export function bilibiliLink(url: string): BilibiliLink | null {
+  let parsed: URL
+  try {
+    parsed = new URL(url.trim())
+  } catch {
+    return null
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+  const segments = parsed.pathname.split('/').filter(Boolean)
+
+  if (host === 'b23.tv') {
+    const id = segments[0] ? normalizeBiliVideoId(segments[0]) : null
+    if (!id) return null
+    const page = positivePage(parsed.searchParams.get('p'))
+    return page !== undefined ? { kind: 'video', id, page } : { kind: 'video', id }
+  }
+
+  if (!BILIBILI_HOSTS.has(host)) return null
+
+  if (host === 'space.bilibili.com') {
+    const [mid = '', second = '', third = ''] = segments
+    if (!/^\d{1,20}$/.test(mid)) return null
+    if (second === 'favlist') {
+      const fid = parsed.searchParams.get('fid') ?? ''
+      return /^\d{1,20}$/.test(fid) ? { kind: 'favlist', id: fid } : null
+    }
+    if (second === 'lists' && /^\d{1,20}$/.test(third)) {
+      const type = parsed.searchParams.get('type')
+      if (type === 'series') return { kind: 'series', mid, id: third }
+      if (type === 'season') return { kind: 'collection', mid, id: third }
+    }
+    if (second === 'channel' && third === 'collectiondetail') {
+      const sid = parsed.searchParams.get('sid') ?? ''
+      return /^\d{1,20}$/.test(sid) ? { kind: 'collection', mid, id: sid } : null
+    }
+    if (second === 'channel' && third === 'seriesdetail') {
+      const sid = parsed.searchParams.get('sid') ?? ''
+      return /^\d{1,20}$/.test(sid) ? { kind: 'series', mid, id: sid } : null
+    }
+    return null
+  }
+
+  const [first = '', second = '', third = ''] = segments
+  if (first === 'video' && second) {
+    const id = normalizeBiliVideoId(second)
+    if (!id) return null
+    const page = positivePage(parsed.searchParams.get('p'))
+    return page !== undefined ? { kind: 'video', id, page } : { kind: 'video', id }
+  }
+  if (first === 'festival' && second) {
+    const bvid = parsed.searchParams.get('bvid')
+    const id = bvid ? normalizeBiliVideoId(bvid) : null
+    if (!id) return null
+    const page = positivePage(parsed.searchParams.get('p'))
+    return page !== undefined ? { kind: 'video', id, page } : { kind: 'video', id }
+  }
+  if (first === 'audio' && second) {
+    const audio = /^au(\d{1,20})$/i.exec(second)
+    if (audio?.[1]) return { kind: 'audio', id: audio[1] }
+    const album = /^am(\d{1,20})$/i.exec(second)
+    if (album?.[1]) return { kind: 'audio-album', id: album[1] }
+    return null
+  }
+  if (first === 'medialist' && second === 'detail') {
+    const ml = /^ml(\d{1,20})$/i.exec(third)
+    return ml?.[1] ? { kind: 'favlist', id: ml[1] } : null
+  }
+  if (first === 'list' && second) {
+    const ml = /^ml(\d{1,20})$/i.exec(second)
+    if (ml?.[1]) return { kind: 'favlist', id: ml[1] }
+    return /^[A-Za-z0-9_]+$/.test(second) ? { kind: 'playlist', id: second } : null
+  }
+  if (first === 'medialist' && second === 'play' && third) {
+    return /^[A-Za-z0-9_]+$/.test(third) ? { kind: 'playlist', id: third } : null
+  }
+  return null
+}
+
+/** The canonical link for a bilibili video (or a specific part of a multi-part video). */
+export function bilibiliVideoUrl(id: string, page?: number): string {
+  const base = `https://www.bilibili.com/video/${id}`
+  return page !== undefined && page >= 1 ? `${base}?p=${page}` : base
+}
+
+/** The canonical link for a bilibili audio track (`au…`). */
+export function bilibiliAudioUrl(id: string): string {
+  return `https://www.bilibili.com/audio/au${id}`
+}
+
 // --- The same link -----------------------------------------------------------
 
 /** What a share button adds to a link without changing what it opens. */
@@ -270,18 +409,26 @@ const SHARE_NOISE = /^(si|feature|utm_[\w-]+)$/
 /**
  * What a link stands for, so two spellings of one song compare equal: a
  * YouTube video by its id (`yt:…`) on any host or form, a 网易云 song by its
- * id (`ne:…`), and anything else whole, minus the noise a share button adds
- * (`?si=`, `feature=`, `utm_*`). Null for nothing.
+ * id (`ne:…`), a bilibili video (`bili:…`, with `:pN` for parts after the
+ * first) or audio track (`bili:au…`), and anything else whole, minus the noise
+ * a share button adds (`?si=`, `feature=`, `utm_*`). Null for nothing.
  *
  * Every "is this the same link?" — the library's already-have, the import
  * queue, the extension's pill, a room song you own — asks this one rule, so a
- * 网易云 or `?si=` link is the same song everywhere or nowhere.
+ * 网易云, bilibili or `?si=` link is the same song everywhere or nowhere.
  */
 export function linkIdentity(raw: string | null | undefined): string | null {
   const trimmed = raw?.trim()
   if (!trimmed) return null
   const netease = neteaseLink(trimmed)
   if (netease?.kind === 'song') return `ne:${netease.id}`
+  const bilibili = bilibiliLink(trimmed)
+  if (bilibili?.kind === 'video') {
+    return bilibili.page && bilibili.page > 1
+      ? `bili:${bilibili.id}:p${bilibili.page}`
+      : `bili:${bilibili.id}`
+  }
+  if (bilibili?.kind === 'audio') return `bili:au${bilibili.id}`
   const video = youtubeVideoId(trimmed)
   if (video) return `yt:${video}`
   let parsed: URL

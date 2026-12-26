@@ -1,9 +1,9 @@
 # Import sources
 
-Import's one box takes words to search for, a link from YouTube, YouTube Music, 网易云音乐
-or Spotify, or a list of song names. A search opens its own page of what it found; anything
+Import's one box takes words to search for, a link from YouTube, YouTube Music, 网易云音乐,
+bilibili or Spotify, or a list of song names. A search opens its own page of what it found; anything
 else shows every song on the same review before anything downloads. Under
-the box it says what it read ("网易云 playlist", "Spotify album", "A list of song names").
+the box it says what it read ("网易云 playlist", "bilibili video", "Spotify album", "A list of song names").
 The box has one button, an arrow inside it at its end, which lights in the accent once
 there is something to send. On a keyboard, Enter does what the arrow does (Search or Look
 it up) and Shift+Enter starts a new line; a phone's Return still starts a line. Under the
@@ -11,7 +11,7 @@ box one quiet line says what it works with; with nothing importing, the songs ad
 stand under it as "Recently imported". Tags are chosen at review, where the songs can be
 seen, not on the box.
 
-Each song comes from one of two places: YouTube, or 网易云 itself. Spotify's audio cannot
+Each song comes from one of three places: YouTube, 网易云 or bilibili. Spotify's audio cannot
 be downloaded, so a Spotify song is found on YouTube by its name, as is a song from a
 list of names.
 
@@ -48,6 +48,29 @@ Lyrics follow the source. A song from 网易云 gets 网易云's timed lyrics, w
 lines it writes as lyrics ("作词 : …", "制作人：…") taken off the start and end, and its
 "pure music" answer kept as instrumental. A song from YouTube gets YouTube Music's.
 lrclib.net is the fallback for both (`services/lyrics.ts`).
+
+## bilibili
+
+A single video (`BV…` or `av…`), a multi-part video (分P, expanded into one track per part,
+or one specific part via `?p=N`), a favorites list (`space.bilibili.com/…/favlist?fid=…` or
+`medialist/detail/ml…`), an audio track (`audio/au…`) or audio album (`audio/am…`), a
+collection, series or medialist playlist, or a mobile/short share link (`m.bilibili.com`,
+`b23.tv/…`). Live rooms (`live.bilibili.com`) are excluded.
+
+The server resolves `b23.tv` redirects safely on bilibili hosts (`services/bilibili.ts`) and
+reads bilibili's public web APIs for single/multi-part videos, favorites lists and audio
+tracks/albums so every row shows its title, uploader, length and HTTPS cover before anything
+downloads (yt-dlp's `--flat-playlist` emits only bare URLs for bilibili lists). Collections,
+series and other list pages fall back to `ytdlp.probe`.
+
+Downloads and review previews run through yt-dlp on the server (`services/ytdlp.ts`), outside
+YouTube's rate-limit budget (`asksYouTube`). Bilibili's audio CDN requires a bilibili
+`Referer` and browser `User-Agent`, which `FoundAudio.headers` carries for both review
+previews (`/api/import/listen`) and listen-then-import fetches (`#fetchFound`), and
+`ListenService` honours bilibili's `deadline` query parameter when caching stream links.
+Covers from `*.hdslb.com` and `*.biliimg.com` are upgraded to HTTPS and allowed by
+`PreviewCoverTones`. Lyrics look up YouTube Music by title/artist/duration and fall back to
+lrclib.net.
 
 ## Spotify
 
@@ -209,13 +232,14 @@ source link, a 网易云 song in any spelling, or the name and length.
 | `POST` | `/api/import/preview` | `{ url }`: links or song names → `{ kind, playlistTitle, from, items }`. Each item says its `source`, its `netease` song, and its `youtube` match (`looking` until found, then with what YouTube calls it as `found`). |
 | `POST` | `/api/import/search` | `{ query }`: words → `{ items }`, review rows from YouTube Music and 网易云, a song both have once. |
 | `POST` | `/api/import/find` | `{ tracks }` (up to 25) → `{ found }`, one YouTube match or null per track. |
-| `GET` | `/api/import/listen?url=` | A YouTube or 网易云 song's audio, for hearing it on the review. |
+| `GET` | `/api/import/listen?url=` | A YouTube, 网易云 or bilibili song's audio, for hearing it on the review. |
 
 ## Code
 
-- `packages/shared/src/links.ts` — `neteaseLink`, `spotifyLink`, `isNeteaseUrl`.
+- `packages/shared/src/links.ts` — `neteaseLink`, `bilibiliLink`, `spotifyLink`, `isNeteaseUrl`, `isBilibiliUrl`.
 - `packages/shared/src/schemas/import.ts` — the review's `source`, `netease`, `youtube` and `from`.
 - `apps/server/src/services/netease.ts` — 网易云 lists, privileges and lyrics.
+- `apps/server/src/services/bilibili.ts` — bilibili short-link resolution, videos/分P, favorites lists and audio.
 - `apps/server/src/services/spotify.ts` — Spotify's embed page.
 - `apps/server/src/services/trackLists.ts` — text and CSV.
 - `apps/server/src/services/youtubeMatch.ts` — scoring, who an answer is by, and the YouTube Music search.

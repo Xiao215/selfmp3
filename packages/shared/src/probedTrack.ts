@@ -44,12 +44,14 @@ export interface YtDlpJson {
 
 /** One entry of yt-dlp's JSON as a track to review and import. */
 export function toProbedTrack(json: YtDlpJson, fallbackUrl: string): ProbedTrack {
-  // Flat playlist entries carry only an id, so rebuild a watch URL from it.
+  // Flat playlist entries carry only an id, so rebuild a watch URL from it
+  // when the entry is YouTube's; non-YouTube entries keep their own URL.
+  const isYouTubeEntry = json.ie_key === undefined || json.ie_key === 'Youtube'
   const url =
     json.webpage_url ??
     (json.url && /^https?:/.test(json.url)
       ? json.url
-      : json.id
+      : json.id && isYouTubeEntry
         ? youtubeWatchUrl(json.id)
         : fallbackUrl)
 
@@ -71,8 +73,20 @@ export function toProbedTrack(json: YtDlpJson, fallbackUrl: string): ProbedTrack
     artist: withoutRepeats(credited ? channel : (tidied?.artist ?? channel)),
     album: (json.album ?? '').trim(),
     duration: typeof json.duration === 'number' ? json.duration : 0,
-    thumbnail: json.thumbnail ?? largestThumbnail(json.thumbnails),
+    thumbnail: upgradeCoverUrl(json.thumbnail ?? largestThumbnail(json.thumbnails)),
   }
+}
+
+/**
+ * Upgrade plain-HTTP cover URLs from hosts that serve the same image over
+ * HTTPS (bilibili returns `http://i0.hdslb.com/…`, which fails mixed-content
+ * checks and `isCoverUrl`).
+ */
+function upgradeCoverUrl(url: string | null): string | null {
+  if (!url) return null
+  return /^http:\/\/[^/]+\.(?:hdslb|biliimg)\.com\//i.test(url)
+    ? url.replace(/^http:/i, 'https:')
+    : url
 }
 
 /**

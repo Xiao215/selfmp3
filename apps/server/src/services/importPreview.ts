@@ -1,6 +1,7 @@
 import {
   messageOf,
   extractUrls,
+  isBilibiliUrl,
   isNeteaseUrl,
   isYouTubeUrl,
   linklessLines,
@@ -32,6 +33,7 @@ import type { YouTubeMusicArtists } from './youtubeMusicArtist.js'
 import type { SongList, YouTubeMusicLists } from './youtubeMusicLists.js'
 import type { NeteaseMusic, NeteaseTrack } from './netease.js'
 import type { SpotifyLists } from './spotify.js'
+import type { BilibiliService } from './bilibili.js'
 import { parseTrackList, swapped, type ListedTrack } from './trackLists.js'
 import type { YouTubeMatcher } from './youtubeMatch.js'
 
@@ -45,6 +47,7 @@ type PreviewDeps = {
   youtubeMusicLists: Pick<YouTubeMusicLists, 'songs' | 'album' | 'playlist'>
   netease: Pick<NeteaseMusic, 'link' | 'list'>
   spotify: Pick<SpotifyLists, 'list'>
+  bilibili: Pick<BilibiliService, 'probe'>
 }
 
 /** A song as a link lists it: where it downloads from, and what else it could come from. */
@@ -61,6 +64,14 @@ type Probed = {
 export const fromYouTube = (track: ProbedTrack): Row => ({
   ...track,
   source: 'youtube',
+  netease: null,
+  youtube: null,
+})
+
+/** A bilibili video or audio track, downloaded directly from bilibili. */
+const fromBilibili = (track: ProbedTrack): Row => ({
+  ...track,
+  source: 'bilibili',
   netease: null,
   youtube: null,
 })
@@ -314,6 +325,7 @@ export function have(
  */
 async function probeLink(deps: PreviewDeps, url: string): Promise<Probed> {
   if (isNeteaseUrl(url)) return probeNetease(deps, url)
+  if (isBilibiliUrl(url)) return probeBilibili(deps, url)
   const spotify = spotifyLink(url)
   if (spotify) {
     const list = await deps.spotify.list(spotify).catch((error: unknown) => {
@@ -328,10 +340,23 @@ async function probeLink(deps: PreviewDeps, url: string): Promise<Probed> {
   }
   if (!isYouTubeUrl(url)) {
     throw HttpError.unprocessable(
-      'Paste a link from YouTube, YouTube Music, 网易云音乐 or Spotify, or a list of songs.',
+      'Paste a link from YouTube, YouTube Music, 网易云音乐, bilibili or Spotify, or a list of songs.',
     )
   }
   return { ...(await probeYouTube(deps, url)), from: 'youtube' }
+}
+
+/** A bilibili video, multi-part anthology, favorites list, audio track or playlist. */
+async function probeBilibili(deps: PreviewDeps, url: string): Promise<Probed> {
+  const { resolvedUrl, probed } = await deps.bilibili.probe(url).catch((error: unknown) => {
+    throw HttpError.unprocessable(messageOf(error))
+  })
+  const result = probed ?? (await probeWithYtDlp(deps, resolvedUrl))
+  return {
+    ...result,
+    tracks: result.tracks.map(fromBilibili),
+    from: 'bilibili',
+  }
 }
 
 /** A 网易云 song, album, playlist or artist: each song from 网易云 if it gives the whole of it, else from YouTube. */

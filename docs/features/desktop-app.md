@@ -168,11 +168,17 @@ What was checked before choosing it:
   Security › Open Anyway, or `xattr -dr com.apple.quarantine`. A build made on
   the Mac it runs on simply opens.
 - The signing tier is decided by the environment, not by a flag: `CSC_LINK` and
-  `CSC_KEY_PASSWORD` make a signed build (notarised too with the `APPLE_API_*`
+  `CSC_KEY_PASSWORD` make a signed build (notarised too with either
+  `APPLE_ID`/`APPLE_APP_SPECIFIC_PASSWORD`/`APPLE_TEAM_ID` or the `APPLE_API_*`
   variables), `CSC_NAME` naming a certificate in this Mac's keychain a
   development-signed one, and neither an ad-hoc one; `apps/desktop/scripts/dist.mjs`
-  prints which, and reads `CSC_NAME` from the checkout's `.env`. It is baked into the bundle as well, because
-  the updater has to know and a running app cannot ask about its own signature.
+  prints which, and reads `CSC_NAME` from the checkout's `.env`. On a tagged CI
+  release with notarisation secrets, `.github/workflows/desktop.yml` also signs,
+  notarises, staples, and Gatekeeper-checks both `.dmg` files, updates
+  `latest-mac.yml`, publishes `desktop-v*` as the latest release, and refreshes
+  the rolling `macos` pre-release that `/install/#mac` downloads from. The tier
+  is baked into the bundle as well, because the updater has to know and a running
+  app cannot ask about its own signature.
 - The media keys and Now Playing in Control Center come from Chromium turning
   the page's `navigator.mediaSession` into macOS's own; the shell adds only the
   Dock menu and `powerSaveBlocker` (`apps/desktop/src/main/nowPlaying.ts`).

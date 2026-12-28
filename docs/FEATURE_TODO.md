@@ -54,10 +54,11 @@ What exists is in [features/desktop-app.md](features/desktop-app.md).
   and are not built or tested. Nothing in the shell prevents it.
 - **A Developer ID build.** `apps/desktop/scripts/dist.mjs` picks one of three tiers from
   the environment: ad-hoc (nothing set), development (`CSC_NAME`, a certificate in this Mac's
-  keychain) and signed (`CSC_LINK` and `CSC_KEY_PASSWORD`, notarised when Apple's credentials
-  are there too, and the only one that installs its own updates). The signed tier needs a
-  Developer ID, which needs the paid Apple Developer Program, and has never been run. Until
-  then "check for updates" opens the release page.
+  keychain) and signed (`CSC_LINK` and `CSC_KEY_PASSWORD`, notarised when either
+  `APPLE_ID`/`APPLE_APP_SPECIFIC_PASSWORD`/`APPLE_TEAM_ID` or `APPLE_API_*` are set, and the
+  only one that installs its own updates). The workflow is wired up to sign, notarise, and
+  staple both `.dmg` files once those GitHub Secrets are set and a `desktop-v*` tag is pushed.
+  Until then "check for updates" opens the release page.
 - **A tray icon or a floating mini player.** Not wanted for now: Now Playing in Control
   Center covers the need on macOS.
 

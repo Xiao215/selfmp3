@@ -9,8 +9,9 @@
  * and is not — electron-updater refuses to apply an update to a signature it
  * cannot verify (electron #36640), so the tier has to be visible.
  *
- *   signed        CSC_LINK + CSC_KEY_PASSWORD. Notarised as well when
- *                 APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER are set.
+ *   signed        CSC_LINK + CSC_KEY_PASSWORD. Notarised as well when either
+ *                 APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID or
+ *                 APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER are set.
  *   development   CSC_NAME, a certificate in this Mac's keychain.
  *   ad-hoc        neither. `--config.mac.identity=-` and the looser entitlements.
  *

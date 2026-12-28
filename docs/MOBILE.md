@@ -342,8 +342,8 @@ even unlisted, is not an option: guideline 5.2.3 refuses apps that download medi
 other services.)
 
 **A friend** opens `/install/` beside the web app (`install/index.html`), in Safari
-(`packages/shared/src/installPage.ts`, the page both phones install from; opened
-anywhere else — WeChat's browser, Chrome, a computer — it says where to open it instead):
+(`packages/shared/src/installPage.ts`, the page iPhone, Android and Mac install
+from; opened in the wrong browser or device, it says where to open it instead):
 
 1. They type their name and tap **Get my iPhone ID**, which installs a profile service
    from the doorman (`apps/doorman/src/device.ts`). The iPhone hands over its UDID, the
@@ -547,11 +547,12 @@ install apps, so there is none of the iPhone's machinery: no list of phones, no
 profiles, no expiry, no admin page. (The Play Store is not an option, for the same
 reason as the App Store: it refuses apps that download from YouTube.)
 
-**A friend** opens `/install/` on their phone. The page is both phones' and shows the
-one it is opened on (`#android` or `#iphone` names one outright, for a link sent from a
-computer; WeChat's browser and computers are told where to open it). **Download
-self.mp3** fetches `selfmp3.apk` from the `android` release; opening the download brings
-up Android's installer, which the first time asks to let the browser install apps.
+**A friend** opens `/install/` on their phone. The page covers iPhone, Android and Mac
+and shows the one it is opened on (`#android`, `#iphone`, or `#mac` names one outright,
+for a link sent from another device; WeChat's browser and other devices are told where to
+open it). **Download self.mp3** fetches `selfmp3.apk` from the `android` release; opening
+the download brings up Android's installer, which the first time asks to let the browser
+install apps.
 
 **The key.** Android installs an update only over an app signed with the same key, so
 every shared build is signed with one key, for good: a build signed with another cannot

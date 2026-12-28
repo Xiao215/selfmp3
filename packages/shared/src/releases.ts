@@ -4,10 +4,11 @@ import { z } from 'zod'
  * Where the desktop app's builds are published, and how a version is read.
  *
  * The releases page of this repository: `.github/workflows/desktop.yml`
- * attaches the dmgs, the zips and `latest-mac.yml` to a release on a
- * `desktop-v*` tag, and the installed app's updater reads the same place. A
- * fork publishes its own releases and changes `REPOSITORY`, as with the
- * doorman and the app's address in `cloud.ts`.
+ * publishes the dmgs, the zips and `latest-mac.yml` on a `desktop-v*` tag (and
+ * refreshes the rolling `macos` pre-release for the install page); the
+ * installed app's updater reads the latest release. A fork publishes its own
+ * releases and changes `REPOSITORY`, as with the doorman and the app's address
+ * in `cloud.ts`.
  *
  * Here rather than in the shell, because three things read the releases: the
  * installed app, asking whether there is a newer one of itself; the packaging
@@ -60,6 +61,24 @@ export const MAC_CHIPS: readonly MacChip[] = ['arm64', 'x64']
 export const MAC_CHIP_NAMES: Readonly<Record<MacChip, string>> = {
   arm64: 'Apple silicon',
   x64: 'Intel',
+}
+
+/**
+ * The rolling pre-release that keeps the latest macOS `.dmg` installers at
+ * stable addresses for the install page (`installPage.ts`), matching `ios` and
+ * `android` (`phoneBuilds.ts`). Never marked latest: `desktop-v*` stays
+ * GitHub's latest release for `electron-updater` and Settings › Mac app.
+ */
+export const MAC_RELEASE_TAG = 'macos'
+
+export const MAC_ASSETS: Readonly<Record<MacChip, string>> = {
+  arm64: 'selfmp3-arm64.dmg',
+  x64: 'selfmp3-x64.dmg',
+}
+
+export const MAC_DOWNLOAD_URLS: Readonly<Record<MacChip, string>> = {
+  arm64: `${RELEASES_URL}/download/${MAC_RELEASE_TAG}/${MAC_ASSETS.arm64}`,
+  x64: `${RELEASES_URL}/download/${MAC_RELEASE_TAG}/${MAC_ASSETS.x64}`,
 }
 
 /**

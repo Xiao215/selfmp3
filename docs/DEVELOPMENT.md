@@ -80,8 +80,9 @@ the real thing before calling it good is [PREPROD.md](PREPROD.md).
   `main`.
 - [`docker.yml`](../.github/workflows/docker.yml): publishes `ghcr.io/xiao215/selfmp3` for
   arm64 and amd64 on every push to `main` that touches the server, and weekly.
-- [`desktop.yml`](../.github/workflows/desktop.yml): builds the desktop app on a
-  `desktop-v*` tag.
+- [`desktop.yml`](../.github/workflows/desktop.yml): builds, signs, notarises
+  (when Apple secrets are set), and publishes the desktop app on a `desktop-v*`
+  tag, and refreshes the rolling `macos` pre-release for `/install/#mac`.
 - [`extension.yml`](../.github/workflows/extension.yml): zips the extension on an
   `extension-v*` tag.
 - [`ios.yml`](../.github/workflows/ios.yml) and

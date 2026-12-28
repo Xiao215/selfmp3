@@ -2,8 +2,10 @@
  * Which signing tier a build gets, from the environment alone.
  *
  *   signed        CSC_LINK + CSC_KEY_PASSWORD: a Developer ID certificate from a
- *                 .p12. Notarised as well when the three APPLE_API_* are set.
- *                 The only tier whose builds may replace themselves.
+ *                 .p12. Notarised as well when either APPLE_ID +
+ *                 APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID or the three
+ *                 APPLE_API_* variables are set. The only tier whose builds may
+ *                 replace themselves.
  *   development   CSC_NAME: a certificate already in this Mac's keychain — the
  *                 free "Apple Development" one Xcode makes. Not notarised, and
  *                 not for anyone else's Mac, but a stable identity: the keychain
@@ -17,11 +19,14 @@
 export function signingTier(env) {
   const has = name => typeof env[name] === 'string' && env[name].trim() !== ''
 
+  const hasAppleId = has('APPLE_ID') && has('APPLE_APP_SPECIFIC_PASSWORD') && has('APPLE_TEAM_ID')
+  const hasApiKey = has('APPLE_API_KEY') && has('APPLE_API_KEY_ID') && has('APPLE_API_ISSUER')
+
   if (has('CSC_LINK') && has('CSC_KEY_PASSWORD')) {
     return {
       tier: 'signed',
       identity: null,
-      notarising: has('APPLE_API_KEY') && has('APPLE_API_KEY_ID') && has('APPLE_API_ISSUER'),
+      notarising: hasAppleId || hasApiKey,
       // electron-updater applies an update only over a signature it can verify.
       canInstallUpdates: true,
     }
@@ -44,6 +49,9 @@ export const SIGNING_VARIABLES = [
   'CSC_LINK',
   'CSC_KEY_PASSWORD',
   'CSC_NAME',
+  'APPLE_ID',
+  'APPLE_APP_SPECIFIC_PASSWORD',
+  'APPLE_TEAM_ID',
   'APPLE_API_KEY',
   'APPLE_API_KEY_ID',
   'APPLE_API_ISSUER',

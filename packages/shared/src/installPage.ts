@@ -4,27 +4,28 @@ import { DOORMAN_PATHS } from './doormanWire.js'
 import { IOS_INSTALL_LINK } from './iosApp.js'
 import { INSTALL_PAGE_URL } from './phoneBuilds.js'
 import { escapeHtml, pageIcons } from './publicPage.js'
+import { MAC_DOWNLOAD_URLS } from './releases.js'
 
 /**
- * The phone app's install page, iPhone and Android on one page, published
+ * The app's install page — iPhone, Android, and macOS on one page — published
  * beside the web app in its own folder, install/index.html, so its address is
  * `/install/` with no file name (apps/app/scripts/pages.mjs). What it loads is
  * one folder up.
  *
- * One address rather than one per phone: the link is shared in group chats,
- * where nobody knows who has which. The page shows the steps for the phone it
- * is opened on, with a switch for the other, and `#android` or `#iphone`
- * names one outright, for a link sent from a computer.
+ * One address rather than one per platform: the link is shared in group chats,
+ * where nobody knows who has which. The page shows the steps for the device it
+ * is opened on, with a switch for the others, and `#android`, `#iphone`, or
+ * `#mac` names one outright, for a link sent from another device.
  *
  * Not in `publicPage.ts`'s plain look: this one is the app's front door, so it
  * wears the app's faces (Instrument Serif and Bricolage Grotesque, copied next
  * to it at build, so nothing is fetched from anyone else) and the icon's
  * violet. And unlike the other pages it has a few lines of script, for what a
- * static page cannot know: which phone and which browser it is in. A link
- * shared in WeChat opens in WeChat's own browser, which can neither install
- * an iPhone app nor download an Android one, and neither can Chrome on an
- * iPhone or anything on a computer — so the page says where to open it
- * instead of letting the button fail silently.
+ * static page cannot know: which device and which browser it is in (and on a
+ * Mac in Chromium, which chip). A link shared in WeChat opens in WeChat's own
+ * browser, which can neither install an iPhone app nor download an Android one,
+ * and neither can Chrome on an iPhone or anything on a computer — so the page
+ * says where to open it instead of letting the button fail silently.
  */
 
 /** The fonts pages.mjs copies into the app's `fonts/`, by the name the stylesheet uses. */
@@ -75,6 +76,25 @@ const ANDROID_QUESTIONS: Questions = [
   [
     'How do updates work?',
     'The app tells you when a new build is out. Tap Install; your music and settings stay.',
+  ],
+]
+
+const MAC_QUESTIONS: Questions = [
+  [
+    'Apple silicon or Intel?',
+    'Open the Apple menu › About This Mac. “Chip: Apple M…” means Apple silicon; “Processor: Intel…” means Intel. Requires macOS 13 or later.',
+  ],
+  [
+    'How do updates work?',
+    'self.mp3 checks for updates from the app menu or Settings › About, downloads them in the background, and installs when you press Restart. Your music and settings stay.',
+  ],
+  [
+    'Is Windows or Linux supported?',
+    'Not yet — the desktop app is currently built and tested for macOS only. On Windows or Linux, use the web app in your browser.',
+  ],
+  [
+    'It says it’s from an unidentified developer',
+    'Signed releases open with a double click. If you have an older unsigned test build, replace it with the download above and future updates will install automatically.',
   ],
 ]
 
@@ -133,17 +153,22 @@ h1 {
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .switch {
-  display: inline-flex; margin: 24px 0 0; padding: 4px; border-radius: 999px;
+  display: inline-flex; flex-wrap: nowrap; margin: 24px 0 0; padding: 4px; border-radius: 999px;
   background: var(--card); border: 1px solid var(--line);
 }
 .switch button {
   appearance: none; border: 0; background: none; cursor: pointer;
-  padding: 7px 18px; border-radius: 999px;
+  padding: 7px 16px; border-radius: 999px; white-space: nowrap;
   font: 600 14px 'Bricolage', -apple-system, sans-serif; color: var(--dim);
   -webkit-tap-highlight-color: transparent;
 }
 .switch button[aria-pressed='true'] { background: rgba(185, 164, 255, 0.16); color: var(--text); }
-body[data-phone='ios'] .android, body[data-phone='android'] .ios { display: none; }
+body[data-platform='ios'] .android,
+body[data-platform='ios'] .mac,
+body[data-platform='android'] .ios,
+body[data-platform='android'] .mac,
+body[data-platform='mac'] .ios,
+body[data-platform='mac'] .android { display: none; }
 .away {
   display: none;
   margin: 28px 0 0; padding: 14px 16px; border-radius: 16px;
@@ -193,6 +218,7 @@ body.elsewhere .field { opacity: 0.4; pointer-events: none; }
   box-shadow: 0 14px 32px -12px rgba(109, 92, 231, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 .button svg { width: 18px; height: 18px; }
+#mac-buttons .button + .button { margin-top: 10px; }
 body.elsewhere .button { opacity: 0.4; pointer-events: none; }
 details {
   margin-top: 44px; border-radius: 18px; background: var(--card); border: 1px solid var(--line);
@@ -212,10 +238,10 @@ footer em { font: italic 400 16px 'Instrument Serif', Georgia, serif; color: var
 `
 
 /**
- * Which phone the page is for, and whether this browser can install it. The
- * phone is `#android` or `#iphone` when the address names one, else the one
- * the page is open on, else the iPhone. `elsewhere` dims the buttons and shows
- * the note, with the words for where to open the page instead.
+ * Which device the page is for, and whether this browser can install it. The
+ * platform is `#android`, `#iphone`, or `#mac` when the address names one, else
+ * the device the page is open on, else iPhone. `elsewhere` dims the buttons
+ * and shows the note, with the words for where to open the page instead.
  */
 const SCRIPT = `
 (function () {
@@ -232,45 +258,86 @@ const SCRIPT = `
   var ua = navigator.userAgent;
   var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var android = /Android/i.test(ua);
+  var mac = !ios && /Macintosh|Mac OS X/i.test(ua);
   var wechat = /MicroMessenger/i.test(ua);
   var qq = /\\bQQ\\/|MQQBrowser/i.test(ua);
   var page = ${JSON.stringify(INSTALL_PAGE_URL)};
-  function away(phone) {
-    if (phone === 'ios') {
+  function hashFor(platform) {
+    if (platform === 'android') return '#android';
+    if (platform === 'mac') return '#mac';
+    return '#iphone';
+  }
+  function titleFor(platform) {
+    if (platform === 'android') return 'Get self.mp3 for Android';
+    if (platform === 'mac') return 'Get self.mp3 for Mac';
+    return 'Get self.mp3 for iPhone';
+  }
+  function away(platform) {
+    if (platform === 'ios') {
       if (android) return 'This is the iPhone app. For yours, pick <strong>Android</strong> above.';
+      if (mac) return 'This is for iPhone. Pick <strong>Mac</strong> above for this computer, or open this page in <strong>Safari</strong> on your iPhone:';
       if (wechat) return 'WeChat can’t install apps. Tap <strong>···</strong> at the top right, then <strong>Open in Safari</strong> (在 Safari 中打开).';
       if (qq) return 'QQ can’t install apps. Tap <strong>···</strong>, then open this page in <strong>Safari</strong>.';
       if (ios && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\\//.test(ua)) return 'Only <strong>Safari</strong> can install apps. Open this page there.';
       if (!ios) return 'This is for iPhone. Open this page in <strong>Safari</strong> on your iPhone:';
-    } else {
+    } else if (platform === 'android') {
       if (ios) return 'This is the Android app. For yours, pick <strong>iPhone</strong> above.';
+      if (mac) return 'This is for Android. Pick <strong>Mac</strong> above for this computer, or open this page on your Android phone:';
       if (wechat) return 'WeChat can’t download apps. Tap <strong>···</strong> at the top right, then <strong>Open in Browser</strong> (在浏览器打开).';
       if (qq) return 'QQ can’t download apps. Tap <strong>···</strong>, then open this page in your browser.';
       if (!android) return 'This is for Android. Open this page on your Android phone:';
+    } else {
+      if (ios) return 'This is the Mac app. For yours, pick <strong>iPhone</strong> above.';
+      if (android) return 'This is the Mac app. For yours, pick <strong>Android</strong> above.';
+      if (!mac) return 'self.mp3 for computers is currently macOS only (macOS 13 or later). Open this page on a Mac:';
     }
     return '';
   }
   var buttons = document.querySelectorAll('.switch button');
-  function show(phone) {
-    document.body.setAttribute('data-phone', phone);
+  function show(platform) {
+    document.body.setAttribute('data-platform', platform);
     for (var i = 0; i < buttons.length; i++) {
-      buttons[i].setAttribute('aria-pressed', String(buttons[i].getAttribute('data-phone') === phone));
+      buttons[i].setAttribute('aria-pressed', String(buttons[i].getAttribute('data-platform') === platform));
     }
-    var words = away(phone);
+    var words = away(platform);
     document.getElementById('away-words').innerHTML = words;
-    document.getElementById('away-link').textContent = page + (phone === 'android' ? '#android' : '#iphone');
+    document.getElementById('away-link').textContent = page + hashFor(platform);
     document.body.classList.toggle('elsewhere', words !== '');
-    document.title = phone === 'android' ? 'Get self.mp3 for Android' : 'Get self.mp3 for iPhone';
+    document.title = titleFor(platform);
   }
   for (var i = 0; i < buttons.length; i++) {
     buttons[i].addEventListener('click', function () {
-      var phone = this.getAttribute('data-phone');
-      show(phone);
-      history.replaceState(null, '', phone === 'android' ? '#android' : '#iphone');
+      var platform = this.getAttribute('data-platform');
+      show(platform);
+      history.replaceState(null, '', hashFor(platform));
     });
   }
   var named = location.hash.slice(1);
-  show(named === 'android' ? 'android' : named === 'iphone' ? 'ios' : android ? 'android' : 'ios');
+  show(named === 'android' ? 'android' : named === 'iphone' ? 'ios' : named === 'mac' ? 'mac' : android ? 'android' : mac ? 'mac' : 'ios');
+
+  var macHint = document.getElementById('mac-chip-hint');
+  var macButtons = document.getElementById('mac-buttons');
+  var armBtn = macButtons.querySelector('[data-chip="arm64"]');
+  var x64Btn = macButtons.querySelector('[data-chip="x64"]');
+  function preferMacChip(chip) {
+    if (chip === 'arm64') {
+      macButtons.insertBefore(armBtn, x64Btn);
+      armBtn.classList.add('go');
+      x64Btn.classList.remove('go');
+      macHint.textContent = 'Apple silicon detected. Or grab the Intel build below for another Mac.';
+    } else if (chip === 'x64') {
+      macButtons.insertBefore(x64Btn, armBtn);
+      x64Btn.classList.add('go');
+      armBtn.classList.remove('go');
+      macHint.textContent = 'Intel Mac detected. Or grab the Apple silicon build below for another Mac.';
+    }
+  }
+  if (mac && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+    navigator.userAgentData.getHighEntropyValues(['architecture']).then(function (data) {
+      if (data.architecture === 'arm') preferMacChip('arm64');
+      else if (data.architecture === 'x86') preferMacChip('x64');
+    }).catch(function () {});
+  }
 })();
 `
 
@@ -291,15 +358,16 @@ ${pageIcons('../')}
 <link rel="preload" href="../fonts/InstrumentSerif-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <style>${STYLE}</style>
 </head>
-<body data-phone="ios">
+<body data-platform="ios">
 <main>
 <header class="hero">
 <img class="icon" src="../icons/icon-180.png" alt="" width="96" height="96">
 <h1>self.mp3</h1>
-<p class="lede">Your music, on <em class="ios">your iPhone.</em><em class="android">your Android.</em></p>
-<div class="switch" role="group" aria-label="Your phone">
-<button type="button" data-phone="ios" aria-pressed="true">iPhone</button>
-<button type="button" data-phone="android" aria-pressed="false">Android</button>
+<p class="lede">Your music, on <em class="ios">your iPhone.</em><em class="android">your Android.</em><em class="mac">your Mac.</em></p>
+<div class="switch" role="group" aria-label="Your device">
+<button type="button" data-platform="ios" aria-pressed="true">iPhone</button>
+<button type="button" data-platform="android" aria-pressed="false">Android</button>
+<button type="button" data-platform="mac" aria-pressed="false">Mac</button>
 </div>
 </header>
 
@@ -337,6 +405,24 @@ ${pageIcons('../')}
 </li>
 </ol>
 
+<ol class="mac">
+<li>
+<span class="n">1</span>
+<h2>Download</h2>
+<p id="mac-chip-hint">Pick your Mac’s chip. Not sure? Open the Apple menu › About This Mac.</p>
+<div id="mac-buttons">
+<a class="button" data-chip="arm64" href="${escapeHtml(MAC_DOWNLOAD_URLS.arm64)}">${ARROW}Download for Apple silicon</a>
+<a class="button" data-chip="x64" href="${escapeHtml(MAC_DOWNLOAD_URLS.x64)}">${ARROW}Download for Intel</a>
+</div>
+</li>
+<li>
+<span class="n">2</span>
+<h2>Install</h2>
+<p>Open the download and drag self.mp3 into Applications. Signed and notarized with Apple, so it opens straight away.</p>
+<p class="flow"><span>Open</span>→<span>Drag to Applications</span>→<span>Launch</span></p>
+</li>
+</ol>
+
 <details class="ios">
 <summary>Not working?</summary>
 <dl>
@@ -348,6 +434,13 @@ ${questionList(IPHONE_QUESTIONS)}
 <summary>Not working?</summary>
 <dl>
 ${questionList(ANDROID_QUESTIONS)}
+</dl>
+</details>
+
+<details class="mac">
+<summary>Not working?</summary>
+<dl>
+${questionList(MAC_QUESTIONS)}
 </dl>
 </details>
 

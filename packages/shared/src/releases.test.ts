@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   fetchLatestRelease,
   isNewer,
+  MAC_DOWNLOAD_URLS,
   macInstallers,
   RELEASES_URL,
   versionFromTag,
@@ -108,5 +109,14 @@ describe('fetchLatestRelease', () => {
 
   it('throws anything else, for the asker to say', async () => {
     await expect(fetchLatestRelease(answering(503))).rejects.toThrow('GitHub answered 503')
+  })
+})
+
+describe('MAC_DOWNLOAD_URLS', () => {
+  it('points at the rolling macos release for each chip', () => {
+    expect(MAC_DOWNLOAD_URLS).toEqual({
+      arm64: `${RELEASES_URL}/download/macos/selfmp3-arm64.dmg`,
+      x64: `${RELEASES_URL}/download/macos/selfmp3-x64.dmg`,
+    })
   })
 })

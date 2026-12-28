@@ -1,4 +1,4 @@
-# The Mac app: built, packaged, and — on a tag — attached to a release.
+# The Mac app: built, packaged, signed, notarised, and — on a tag — published.
 #
 # On macOS, because a dmg is macOS-only and because signing and notarisation
 # need Apple's own tools. Never on a push: a packaged app is a deliberate act,
@@ -6,10 +6,13 @@
 #
 # Signing is by secret, and its absence is a tier rather than a failure
 # (apps/desktop/scripts/dist.mjs): with no CSC_LINK the build is ad-hoc signed
-# and the release notes say how to open it once. That is what makes this
-# workflow runnable by anyone who forks the repository, once the fork names
-# itself in REPOSITORY (packages/shared/src/releases.ts): the app updates from
-# that repository's releases, and dist.mjs stops a build run anywhere else.
+# and the release notes say how to open it once. Notarisation accepts either
+# Apple ID credentials (APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID) or
+# App Store Connect API key credentials (APPLE_API_KEY, APPLE_API_KEY_ID,
+# APPLE_API_ISSUER). That is what makes this workflow runnable by anyone who
+# forks the repository, once the fork names itself in REPOSITORY
+# (packages/shared/src/releases.ts): the app updates from that repository's
+# releases, and dist.mjs stops a build run anywhere else.
 name: Desktop
 
 on:
@@ -39,6 +42,9 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: read
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+      notarized: ${{ steps.signing.outputs.notarized }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,6 +68,31 @@ jobs:
       # own. The server's native modules come along and are not used here.
       - run: npm ci
 
+      - id: signing
+        name: Detect signing and notarisation credentials
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          if [ -n "$CSC_LINK" ] && [ -n "$CSC_KEY_PASSWORD" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            if { [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; } || \
+               { [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER" ]; }; then
+              echo "notarized=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "notarized=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "notarized=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build the packages, the web export, and the app
         run: npm run build:desktop
         env:
@@ -70,10 +101,113 @@ jobs:
           # Set, the build is signed; absent, it is ad-hoc. Both are real.
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          # Notarisation, when there is a certificate to notarise against.
+          # Notarisation of the .app bundle (electron-builder supports either
+          # Apple ID or App Store Connect API key credentials).
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+
+      # electron-builder notarises and staples the .app bundle before packing
+      # the .zip and .dmg, but leaves the .dmg unsigned and un-stapled. Sign
+      # each .dmg with a secure timestamp, notarise and staple it, verify both
+      # the .dmg and the .app inside pass Gatekeeper, and update latest-mac.yml
+      # so its sha512 and size match the final stapled .dmg files.
+      - name: Sign, notarise, staple, and verify DMGs
+        if: steps.signing.outputs.notarized == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/dmg-signing.keychain-db"
+          password=$(openssl rand -hex 16)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -n 1)
+          if [ -z "$identity" ]; then
+            echo "::error::No Developer ID Application identity found in CSC_LINK."
+            exit 1
+          fi
+
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            notary_args=(--apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID")
+          else
+            notary_args=(--key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
+          fi
+
+          verify_dmg() {
+            local dmg="$1"
+            local mount_dir="$RUNNER_TEMP/dmg-verify"
+            rm -rf "$mount_dir"
+            mkdir -p "$mount_dir"
+            hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount_dir"
+            local status=0
+            codesign --verify --deep --strict --verbose=2 "$mount_dir/self.mp3.app" || status=$?
+            if [ "$status" -eq 0 ]; then
+              spctl -a -vv -t exec "$mount_dir/self.mp3.app" || status=$?
+            fi
+            hdiutil detach "$mount_dir" -quiet || true
+            rmdir "$mount_dir" 2>/dev/null || true
+            return "$status"
+          }
+
+          for dmg in apps/desktop/release/*.dmg; do
+            echo "Signing $dmg"
+            codesign --force --sign "$identity" --timestamp --keychain "$keychain" "$dmg"
+            echo "Notarising $dmg"
+            xcrun notarytool submit "$dmg" "${notary_args[@]}" --wait
+            echo "Stapling $dmg"
+            xcrun stapler staple "$dmg"
+            xcrun stapler validate "$dmg"
+            spctl -a -vv -t open --context context:primary-signature "$dmg"
+            verify_dmg "$dmg"
+          done
+
+          node --input-type=module - <<'EOF'
+          import { createHash } from 'node:crypto'
+          import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+          import { join } from 'node:path'
+
+          const dir = 'apps/desktop/release'
+          const manifestPath = join(dir, 'latest-mac.yml')
+          let manifest = readFileSync(manifestPath, 'utf8')
+          for (const file of readdirSync(dir).filter(name => name.endsWith('.dmg'))) {
+            const full = join(dir, file)
+            const sha512 = createHash('sha512').update(readFileSync(full)).digest('base64')
+            const size = statSync(full).size
+            const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            const pattern = new RegExp(`(- url: ${escaped}\\n\\s+sha512: )[^\\n]+(\\n\\s+size: )\\d+`)
+            if (!pattern.test(manifest)) {
+              throw new Error(`Missing ${file} entry in latest-mac.yml`)
+            }
+            manifest = manifest.replace(pattern, `$1${sha512}$2${size}`)
+          }
+          writeFileSync(manifestPath, manifest)
+          EOF
+
+      - name: Clean up temporary DMG signing keychain
+        if: always() && steps.signing.outputs.notarized == 'true'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/dmg-signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/signing.p12"
 
       - name: What was built
         run: ls -lh apps/desktop/release/*.dmg apps/desktop/release/*.zip
@@ -103,27 +237,84 @@ jobs:
           name: selfmp3-desktop
           path: release
 
+      - id: notes
+        name: Prepare release notes
+        env:
+          NOTARIZED: ${{ needs.build.outputs.notarized }}
+        run: |
+          {
+            echo 'body<<__SELFMP3_RELEASE_NOTES__'
+            echo '## self.mp3 for macOS'
+            echo
+            echo 'Download the `.dmg` — `-arm64` for Apple silicon, `-x64` for an Intel Mac — open it, and drag self.mp3 to Applications.'
+            echo
+            if [ "$NOTARIZED" = "true" ]; then
+              echo 'Signed and notarized with Apple — it opens straight away with no Gatekeeper warning, and updates itself in the background.'
+            else
+              echo '**This build was not notarized with Apple**, so macOS will refuse it the first time. Either open System Settings › Privacy & Security and press **Open Anyway**, or run once:'
+              echo
+              echo '```'
+              echo 'xattr -dr com.apple.quarantine "/Applications/self.mp3.app"'
+              echo '```'
+              echo
+              echo 'Unsigned builds cannot replace themselves when there is an update, and offer this page instead.'
+            fi
+            echo '__SELFMP3_RELEASE_NOTES__'
+          } >> "$GITHUB_OUTPUT"
+
       # `latest-mac.yml` is what electron-updater reads to find a new version,
-      # so it is attached alongside the files it points at.
+      # so it is attached alongside the files it points at. Publishing as latest
+      # keeps both electron-updater and Settings › Mac app pointed here.
       - uses: softprops/action-gh-release@v2
         with:
           files: release/*
-          draft: true
+          draft: false
+          make_latest: 'true'
           generate_release_notes: true
-          body: |
-            ## self.mp3 for macOS
+          body: ${{ steps.notes.outputs.body }}
 
-            Download the `.dmg` — `-arm64` for Apple silicon, `-x64` for an
-            Intel Mac — open it, and drag self.mp3 to Applications.
+      # Keep the rolling `macos` pre-release pointed at the latest .dmg files
+      # with stable names for the install page, matching `ios` and `android`
+      # without taking GitHub's latest release away from `desktop-v*`.
+      - name: Update rolling macos release for the install page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTARIZED: ${{ needs.build.outputs.notarized }}
+        run: |
+          set -euo pipefail
+          mkdir -p rolling
+          set -- release/*-arm64.dmg
+          [ "$#" -eq 1 ] && [ -f "$1" ]
+          cp "$1" rolling/selfmp3-arm64.dmg
+          set -- release/*-x64.dmg
+          [ "$#" -eq 1 ] && [ -f "$1" ]
+          cp "$1" rolling/selfmp3-x64.dmg
 
-            **If this build was not signed with a Developer ID**, macOS will
-            refuse it the first time. Either open System Settings › Privacy &
-            Security and press **Open Anyway**, or run once:
+          tag=macos
+          version="${GITHUB_REF_NAME#desktop-v}"
+          if [ "$NOTARIZED" = "true" ]; then
+            status="Signed and notarized with Apple."
+          else
+            status="Not notarized with Apple."
+          fi
+          notes="self.mp3 ${version} for macOS (Apple silicon and Intel), built from ${GITHUB_SHA:0:8}. ${status} See release ${GITHUB_REF_NAME}."
 
-            ```
-            xattr -dr com.apple.quarantine "/Applications/self.mp3.app"
-            ```
-
-            It is the same app either way; an unsigned copy simply cannot
-            replace itself when there is an update, and offers this page
-            instead.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag}" \
+              -f "sha=${GITHUB_SHA}" -F force=true >/dev/null
+          else
+            gh release create "$tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "macOS app" \
+              --notes "$notes" \
+              --prerelease \
+              --latest=false
+          fi
+          gh release upload "$tag" rolling/selfmp3-arm64.dmg rolling/selfmp3-x64.dmg \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$tag" \
+            --repo "$GITHUB_REPOSITORY" \
+            --notes "$notes" \
+            --prerelease \
+            --latest=false

@@ -39,9 +39,20 @@ describe('signingTier', () => {
     expect(tier.canInstallUpdates).toBe(true)
   })
 
-  it('notarises only a Developer ID build with all three API variables', () => {
+  it('notarises only a Developer ID build with complete Apple ID or API key credentials', () => {
+    const appleId = {
+      APPLE_ID: 'me@example.com',
+      APPLE_APP_SPECIFIC_PASSWORD: 'app-password',
+      APPLE_TEAM_ID: 'TEAMID1234',
+    }
     const api = { APPLE_API_KEY: 'k', APPLE_API_KEY_ID: 'i', APPLE_API_ISSUER: 's' }
     const p12 = { CSC_LINK: 'file:///cert.p12', CSC_KEY_PASSWORD: 'secret' }
+    expect(signingTier({ ...p12, ...appleId }).notarising).toBe(true)
+    expect(
+      signingTier({ ...p12, APPLE_ID: 'me@example.com', APPLE_APP_SPECIFIC_PASSWORD: 'p' })
+        .notarising,
+    ).toBe(false)
+    expect(signingTier({ CSC_NAME: 'Apple Development: me', ...appleId }).notarising).toBe(false)
     expect(signingTier({ ...p12, ...api }).notarising).toBe(true)
     expect(signingTier({ ...p12, APPLE_API_KEY: 'k', APPLE_API_KEY_ID: 'i' }).notarising).toBe(
       false,
@@ -56,8 +67,23 @@ describe('signingTier', () => {
 
   it('names the variables a workflow set to nothing, for removal before electron-builder', () => {
     // What a GitHub runner has when the signing secrets do not exist.
-    const runner = { CI: 'true', CSC_LINK: '', CSC_KEY_PASSWORD: '', APPLE_API_KEY: ' ' }
-    expect(blankSigningVariables(runner)).toEqual(['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_API_KEY'])
+    const runner = {
+      CI: 'true',
+      CSC_LINK: '',
+      CSC_KEY_PASSWORD: '',
+      APPLE_ID: '',
+      APPLE_APP_SPECIFIC_PASSWORD: ' ',
+      APPLE_TEAM_ID: '',
+      APPLE_API_KEY: ' ',
+    }
+    expect(blankSigningVariables(runner)).toEqual([
+      'CSC_LINK',
+      'CSC_KEY_PASSWORD',
+      'APPLE_ID',
+      'APPLE_APP_SPECIFIC_PASSWORD',
+      'APPLE_TEAM_ID',
+      'APPLE_API_KEY',
+    ])
     expect(signingTier(runner).tier).toBe('ad-hoc')
     expect(blankSigningVariables({})).toEqual([])
     expect(blankSigningVariables({ CSC_LINK: 'file:///cert.p12', CSC_KEY_PASSWORD: 'x' })).toEqual(

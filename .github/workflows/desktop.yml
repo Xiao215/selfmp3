@@ -93,14 +93,48 @@ jobs:
             echo "notarized=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Import the Developer ID certificate into a temporary keychain ourselves
+      # and hand it to electron-builder via CSC_KEYCHAIN: electron-builder
+      # 26.15.3's own createKeychain passes CSC_KEY_PASSWORD to
+      # `set-key-partition-list -k` instead of the random keychain password,
+      # which fails SecKeychainUnlock on macOS. Reusing this keychain also lets
+      # us sign the DMGs below without importing the .p12 a second time.
+      - id: keychain
+        name: Put the signing certificate in a temporary keychain
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 16)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -n 1)
+          if [ -z "$identity" ]; then
+            echo "::error::No Developer ID Application identity found in CSC_LINK."
+            exit 1
+          fi
+          echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+
       - name: Build the packages, the web export, and the app
         run: npm run build:desktop
         env:
           SELFMP3_DOORMAN_URL: ${{ vars.DOORMAN_URL }}
           SELFMP3_SERVER_URL: ${{ vars.SERVER_URL }}
-          # Set, the build is signed; absent, it is ad-hoc. Both are real.
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # Set, the build is signed from our temporary keychain; absent, it is ad-hoc.
+          CSC_KEYCHAIN: ${{ steps.keychain.outputs.keychain }}
           # Notarisation of the .app bundle (electron-builder supports either
           # Apple ID or App Store Connect API key credentials).
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -118,8 +152,8 @@ jobs:
       - name: Sign, notarise, staple, and verify DMGs
         if: steps.signing.outputs.notarized == 'true'
         env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          KEYCHAIN: ${{ steps.keychain.outputs.keychain }}
+          IDENTITY: ${{ steps.keychain.outputs.identity }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -128,25 +162,6 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
-          keychain="$RUNNER_TEMP/dmg-signing.keychain-db"
-          password=$(openssl rand -hex 16)
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/signing.p12"
-          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" \
-            -T /usr/bin/codesign -T /usr/bin/security
-          rm "$RUNNER_TEMP/signing.p12"
-          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-
-          identity=$(security find-identity -v -p codesigning "$keychain" \
-            | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -n 1)
-          if [ -z "$identity" ]; then
-            echo "::error::No Developer ID Application identity found in CSC_LINK."
-            exit 1
-          fi
-
           if [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
             notary_args=(--apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID")
           else
@@ -171,7 +186,7 @@ jobs:
 
           for dmg in apps/desktop/release/*.dmg; do
             echo "Signing $dmg"
-            codesign --force --sign "$identity" --timestamp --keychain "$keychain" "$dmg"
+            codesign --force --sign "$IDENTITY" --timestamp --keychain "$KEYCHAIN" "$dmg"
             echo "Notarising $dmg"
             xcrun notarytool submit "$dmg" "${notary_args[@]}" --wait
             echo "Stapling $dmg"
@@ -203,10 +218,10 @@ jobs:
           writeFileSync(manifestPath, manifest)
           EOF
 
-      - name: Clean up temporary DMG signing keychain
-        if: always() && steps.signing.outputs.notarized == 'true'
+      - name: Clean up temporary signing keychain
+        if: always() && steps.signing.outputs.signed == 'true'
         run: |
-          security delete-keychain "$RUNNER_TEMP/dmg-signing.keychain-db" || true
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
           rm -f "$RUNNER_TEMP/signing.p12"
 
       - name: What was built

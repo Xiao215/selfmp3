@@ -29,7 +29,7 @@ describe('signingTier', () => {
     )
   })
 
-  it('lets a Developer ID certificate win over a keychain name', () => {
+  it('lets a Developer ID certificate or keychain win over a keychain name', () => {
     const tier = signingTier({
       CSC_LINK: 'file:///cert.p12',
       CSC_KEY_PASSWORD: 'secret',
@@ -37,6 +37,13 @@ describe('signingTier', () => {
     })
     expect(tier.tier).toBe('signed')
     expect(tier.canInstallUpdates).toBe(true)
+
+    const keychainTier = signingTier({
+      CSC_KEYCHAIN: '/tmp/signing.keychain-db',
+      CSC_NAME: 'Apple Development: me@example.com (2534D99VND)',
+    })
+    expect(keychainTier.tier).toBe('signed')
+    expect(keychainTier.canInstallUpdates).toBe(true)
   })
 
   it('notarises only a Developer ID build with complete Apple ID or API key credentials', () => {
@@ -53,6 +60,9 @@ describe('signingTier', () => {
         .notarising,
     ).toBe(false)
     expect(signingTier({ CSC_NAME: 'Apple Development: me', ...appleId }).notarising).toBe(false)
+    expect(signingTier({ CSC_KEYCHAIN: '/tmp/signing.keychain-db', ...appleId }).notarising).toBe(
+      true,
+    )
     expect(signingTier({ ...p12, ...api }).notarising).toBe(true)
     expect(signingTier({ ...p12, APPLE_API_KEY: 'k', APPLE_API_KEY_ID: 'i' }).notarising).toBe(
       false,
@@ -69,6 +79,7 @@ describe('signingTier', () => {
     // What a GitHub runner has when the signing secrets do not exist.
     const runner = {
       CI: 'true',
+      CSC_KEYCHAIN: '',
       CSC_LINK: '',
       CSC_KEY_PASSWORD: '',
       APPLE_ID: '',
@@ -77,6 +88,7 @@ describe('signingTier', () => {
       APPLE_API_KEY: ' ',
     }
     expect(blankSigningVariables(runner)).toEqual([
+      'CSC_KEYCHAIN',
       'CSC_LINK',
       'CSC_KEY_PASSWORD',
       'APPLE_ID',

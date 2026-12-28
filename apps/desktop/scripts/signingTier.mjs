@@ -1,8 +1,9 @@
 /**
  * Which signing tier a build gets, from the environment alone.
  *
- *   signed        CSC_LINK + CSC_KEY_PASSWORD: a Developer ID certificate from a
- *                 .p12. Notarised as well when either APPLE_ID +
+ *   signed        CSC_KEYCHAIN (a keychain holding a Developer ID certificate,
+ *                 e.g. set up by CI) or CSC_LINK + CSC_KEY_PASSWORD (.p12).
+ *                 Notarised as well when either APPLE_ID +
  *                 APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID or the three
  *                 APPLE_API_* variables are set. The only tier whose builds may
  *                 replace themselves.
@@ -22,7 +23,7 @@ export function signingTier(env) {
   const hasAppleId = has('APPLE_ID') && has('APPLE_APP_SPECIFIC_PASSWORD') && has('APPLE_TEAM_ID')
   const hasApiKey = has('APPLE_API_KEY') && has('APPLE_API_KEY_ID') && has('APPLE_API_ISSUER')
 
-  if (has('CSC_LINK') && has('CSC_KEY_PASSWORD')) {
+  if (has('CSC_KEYCHAIN') || (has('CSC_LINK') && has('CSC_KEY_PASSWORD'))) {
     return {
       tier: 'signed',
       identity: null,
@@ -46,6 +47,7 @@ export function signingTier(env) {
 
 /** Every variable the tier is read from, and that electron-builder reads too. */
 export const SIGNING_VARIABLES = [
+  'CSC_KEYCHAIN',
   'CSC_LINK',
   'CSC_KEY_PASSWORD',
   'CSC_NAME',

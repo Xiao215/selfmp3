@@ -8,9 +8,9 @@
 # Signing has three tiers, and which one a build gets is decided by the
 # environment rather than by a flag here (see scripts/signingTier.mjs):
 #
-#   signed       CSC_LINK and CSC_KEY_PASSWORD are set, and notarised when
-#                APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID or
-#                APPLE_API_* are too. Opens with a double click.
+#   signed       CSC_KEYCHAIN or CSC_LINK + CSC_KEY_PASSWORD are set, and
+#                notarised when APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD /
+#                APPLE_TEAM_ID or APPLE_API_* are too. Opens with a double click.
 #   development  CSC_NAME names a certificate in this Mac's keychain, such as
 #                the free Apple Development one. Still needs Open Anyway, but
 #                the keychain knows every such build as the same app.

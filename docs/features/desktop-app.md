@@ -167,8 +167,8 @@ What was checked before choosing it:
   the quarantine flag and macOS calls it damaged until you use Privacy &
   Security › Open Anyway, or `xattr -dr com.apple.quarantine`. A build made on
   the Mac it runs on simply opens.
-- The signing tier is decided by the environment, not by a flag: `CSC_LINK` and
-  `CSC_KEY_PASSWORD` make a signed build (notarised too with either
+- The signing tier is decided by the environment, not by a flag: `CSC_KEYCHAIN`
+  (or `CSC_LINK` and `CSC_KEY_PASSWORD`) makes a signed build (notarised too with either
   `APPLE_ID`/`APPLE_APP_SPECIFIC_PASSWORD`/`APPLE_TEAM_ID` or the `APPLE_API_*`
   variables), `CSC_NAME` naming a certificate in this Mac's keychain a
   development-signed one, and neither an ad-hoc one; `apps/desktop/scripts/dist.mjs`

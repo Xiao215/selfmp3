@@ -102,7 +102,7 @@ export const LYRIC_ANCHOR = 0.4
 /** A line lights up a moment before it is sung. */
 export const LYRIC_LEAD = 0.25
 /** How long a hand scroll holds off the auto-centring, so reading ahead is not fought. */
-export const MANUAL_SCROLL_MS = 4_000
+export const MANUAL_SCROLL_MS = 2_500
 /** Focus hides its chrome after this long without the mouse or a key. */
 export const IDLE_MS = 3_000
 /** How close to the end "Next" slides in. */

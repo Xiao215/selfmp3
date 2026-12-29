@@ -5,7 +5,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles'
 import { blurLayer } from '../../ports/blurLayer'
 import { activeLineIndex, lyricTextLines, type ParsedLyrics } from '@selfmp3/shared'
 import { radius, withAlpha, space } from '@selfmp3/client'
-import { usePlayerCommands, usePlayerProgress } from '../../player/PlayerProvider'
+import { usePlayerCommands, usePlayerPlaying, usePlayerProgress } from '../../player/PlayerProvider'
 import { LYRIC_ANCHOR, LYRIC_LEAD, MANUAL_SCROLL_MS } from './nowPlaying.model'
 import { glideToLine } from './lyricFollow.model'
 import { blurReach, lineTone, lyricBlur, type LineTone } from './stageLyrics.model'
@@ -60,9 +60,10 @@ interface LyricsProps {
  */
 export function StageLyrics(props: LyricsProps): ReactNode {
   const { position } = usePlayerProgress()
+  const playing = usePlayerPlaying()
   const synced = props.parsed.synced && !props.still ? props.parsed.lines : null
   const active = synced ? activeLineIndex(synced, position, LYRIC_LEAD) : -1
-  return <LyricsList {...props} active={active} />
+  return <LyricsList {...props} active={active} following={synced !== null && playing} />
 }
 
 const LyricsList = memo(function LyricsList({
@@ -74,7 +75,8 @@ const LyricsList = memo(function LyricsList({
   still = false,
   onLineMenu,
   active,
-}: LyricsProps & { active: number }): ReactNode {
+  following,
+}: LyricsProps & { active: number; following: boolean }): ReactNode {
   const { theme } = useUnistyles()
   const player = usePlayerCommands()
   const scrollRef = useRef<ScrollView>(null)
@@ -90,12 +92,16 @@ const LyricsList = memo(function LyricsList({
   const [placed, setPlaced] = useState(false)
   const [hovered, setHovered] = useState<number | null>(null)
   const [layoutTick, setLayoutTick] = useState(0)
+  const [resumeTick, setResumeTick] = useState(0)
   // The words follow the song by scrolling, and a scroll is a move: with less
   // motion asked for they jump to the sung line instead of gliding to it.
   const reduced = useMotionReduced()
   /** The content's last size, so only a real change of it counts as re-laid. */
   const contentSize = useRef({ width: -1, height: -1 })
   const lastManual = useRef(0)
+  const dragging = useRef(false)
+  const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const followingRef = useRef(following)
   /** The layout the words were last centred for: a new one is a jump, not a glide. */
   const centredFor = useRef(-1)
   /** The line the words were last scrolled to, so a seek can be told from the song moving on. */
@@ -104,6 +110,40 @@ const LyricsList = memo(function LyricsList({
   useEffect(() => {
     lineMenu.current = onLineMenu
   })
+
+  const clearResumeTimer = useCallback(() => {
+    if (resumeTimer.current !== null) {
+      clearTimeout(resumeTimer.current)
+      resumeTimer.current = null
+    }
+  }, [])
+
+  const scheduleResume = useCallback(
+    (delay = MANUAL_SCROLL_MS) => {
+      clearResumeTimer()
+      if (!followingRef.current) return
+      resumeTimer.current = setTimeout(() => {
+        resumeTimer.current = null
+        lastManual.current = 0
+        setResumeTick(tick => tick + 1)
+      }, delay)
+    },
+    [clearResumeTimer],
+  )
+
+  useEffect(() => {
+    followingRef.current = following
+    if (!following) {
+      clearResumeTimer()
+      return
+    }
+    if (lastManual.current > 0 && !dragging.current) {
+      const remaining = MANUAL_SCROLL_MS - (Date.now() - lastManual.current)
+      scheduleResume(Math.max(0, remaining))
+    }
+  }, [following, clearResumeTimer, scheduleResume])
+
+  useEffect(() => clearResumeTimer, [clearResumeTimer])
 
   // Reading ahead by hand, in a browser: the wheel, a trackpad, a finger.
   // Only these hold off the centring — a scroll event alone is also what the
@@ -121,6 +161,7 @@ const LyricsList = memo(function LyricsList({
     if (!node?.addEventListener || !node.removeEventListener) return undefined
     const byHand = (): void => {
       lastManual.current = Date.now()
+      scheduleResume()
     }
     node.addEventListener('wheel', byHand, { passive: true })
     node.addEventListener('touchmove', byHand, { passive: true })
@@ -128,7 +169,7 @@ const LyricsList = memo(function LyricsList({
       node.removeEventListener?.('wheel', byHand)
       node.removeEventListener?.('touchmove', byHand)
     }
-  }, [])
+  }, [scheduleResume])
 
   /*
    * The blur comes on once the words have finished moving into Focus, not in
@@ -161,7 +202,7 @@ const LyricsList = memo(function LyricsList({
     const glide = glideToLine(shownLine.current, index)
     // Reading ahead by hand holds off the song moving on, but not a seek: that
     // is asking to see where the song now is.
-    if (glide && Date.now() - lastManual.current < MANUAL_SCROLL_MS) {
+    if (glide && (dragging.current || Date.now() - lastManual.current < MANUAL_SCROLL_MS)) {
       shownLine.current = index
       return
     }
@@ -177,6 +218,7 @@ const LyricsList = memo(function LyricsList({
     const relaid = centredFor.current !== layoutTick
     centredFor.current = layoutTick
     shownLine.current = index
+    clearResumeTimer()
     lastManual.current = 0
     line.measureLayout(
       content,
@@ -191,7 +233,7 @@ const LyricsList = memo(function LyricsList({
       },
       () => setPlaced(true),
     )
-  }, [active, boxHeight, layoutTick, synced, reduced])
+  }, [active, boxHeight, layoutTick, resumeTick, synced, reduced, clearResumeTimer])
 
   // Handed to every line, so they are the same functions from one drawing to
   // the next and a line whose look did not change is not drawn again.
@@ -201,10 +243,12 @@ const LyricsList = memo(function LyricsList({
   const seek = useCallback(
     (time: number) => {
       if (still) return
+      dragging.current = false
       lastManual.current = 0
+      clearResumeTimer()
       player.seekTo(time)
     },
-    [still, player],
+    [still, player, clearResumeTimer],
   )
   // The same function from one drawing to the next, as `seek` is; none without a menu.
   const hasMenu = onLineMenu !== undefined
@@ -244,10 +288,26 @@ const LyricsList = memo(function LyricsList({
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={64}
         onLayout={event => setBoxHeight(event.nativeEvent.layout.height)}
-        // A drag on a phone. A browser's wheel and touch are listened for below:
+        // A drag on a phone. A browser's wheel and touch are listened for above:
         // a scroll event alone is also what a re-layout or our own scroll sends.
         onScrollBeginDrag={() => {
+          dragging.current = true
           lastManual.current = Date.now()
+          clearResumeTimer()
+        }}
+        onScrollEndDrag={() => {
+          dragging.current = false
+          lastManual.current = Date.now()
+          scheduleResume()
+        }}
+        onMomentumScrollBegin={() => {
+          lastManual.current = Date.now()
+          clearResumeTimer()
+        }}
+        onMomentumScrollEnd={() => {
+          dragging.current = false
+          lastManual.current = Date.now()
+          scheduleResume()
         }}
       >
         {/* What the lines are measured against. Its size changing — a font

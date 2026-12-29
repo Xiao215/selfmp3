@@ -59,7 +59,8 @@ the same hue as its placeholder cover.
 ## Lyrics on the page
 
 - The line being sung stays at the same height; the list moves under it. Scroll by hand to
-  read ahead and the auto-centring holds off for four seconds.
+  read ahead and the auto-centring holds off for two and a half seconds of stillness before
+  gliding back.
 - Click a line to jump there. Right-click a timed line, or hold it on a phone, for **Share
   from here**, **Play from here** and **Copy line**
   ([share-links.md](share-links.md#sharing-from-a-line-n6a)).
